@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Download, Shield } from 'lucide-react';
+import { Check, Copy, Download, Shield } from 'lucide-react';
 import { AuctionSimulator } from './components/AuctionSimulator';
 import { FileExplorer } from './components/FileExplorer';
 import {
+  BUILD_WORKFLOW_YAML,
   DEFAULT_MOD_CONFIG,
   ModConfig,
   downloadModZip,
@@ -72,22 +73,22 @@ const GITHUB_STEPS = [
   {
     step: '01',
     title: 'حمّل المشروع وفك الضغط',
-    detail: 'اضغط زر "تحميل المشروع (ZIP)" بالأعلى لتحصل على مجلد shulker-guard-26.2 جاهزاً بجميع الملفات وملف البناء.',
+    detail: 'اضغط "تحميل المشروع (ZIP)" — الملفات الآن موجودة مباشرةً في جذر الأرشيف بدون مجلد إضافي يعيق GitHub.',
   },
   {
     step: '02',
-    title: 'أنشئ مستودعاً على GitHub',
-    detail: 'ادخل إلى GitHub وأنشئ Repository جديداً، ثم ارفع جميع الملفات والمجلدات الموجودة داخل shulker-guard-26.2 (تأكد من وجود مجلد .github).',
+    title: 'ارفع المحتويات في جذر المستودع',
+    detail: 'ارفع جميع الملفات (build.gradle و settings.gradle ومجلد src ومجلد .github) مباشرةً إلى الصفحة الرئيسية للمستودع.',
   },
   {
     step: '03',
-    title: 'افتح تبويب Actions وانتظر البناء',
-    detail: 'سيعمل ملف .github/workflows/build.yml تلقائياً باستخدام Java 25 و Gradle 9.5.1 ليبني المود لإصدار 26.2.',
+    title: 'إذا لم يظهر مجلد .github',
+    detail: 'المتصفح أحياناً يتجاهل المجلدات المخفية: اضغط في GitHub على Add file ثم Create new file واكتب .github/workflows/build.yml والصق الكود بالأسفل.',
   },
   {
     step: '04',
-    title: 'نزّل ملف الـ JAR وضعه في اللعبة',
-    detail: 'بعد اكتمال البناء، حمّل shulker-guard-26.2-fabric من قسم Artifacts، فك ضغطه وضع ملف .jar داخل مجلد .minecraft/mods مع Fabric API.',
+    title: 'نزّل ملف الـ JAR من Actions',
+    detail: 'افتح تبويب Actions وبعد اكتمال البناء حمّل shulker-guard-26.2-fabric من Artifacts وضعه في .minecraft/mods.',
   },
 ];
 
@@ -95,8 +96,19 @@ export default function App() {
   const [config, setConfig] = useState<ModConfig>(DEFAULT_MOD_CONFIG);
   const [downloading, setDownloading] = useState<boolean>(false);
   const [downloadedOnce, setDownloadedOnce] = useState<boolean>(false);
+  const [copiedWorkflow, setCopiedWorkflow] = useState<boolean>(false);
 
   const files = useMemo(() => getModProjectFiles(config), [config]);
+
+  const handleCopyWorkflow = async () => {
+    try {
+      await navigator.clipboard.writeText(BUILD_WORKFLOW_YAML);
+      setCopiedWorkflow(true);
+      window.setTimeout(() => setCopiedWorkflow(false), 2000);
+    } catch {
+      setCopiedWorkflow(false);
+    }
+  };
 
   const toggleOption = (key: keyof ModConfig) => {
     setConfig((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -291,15 +303,51 @@ export default function App() {
             ))}
           </div>
 
-          <div className="mt-6 p-4 rounded-xl border border-[#232C3F] bg-[#0E121B] text-xs text-slate-400 leading-6 space-y-2">
-            <p>
-              <strong className="text-slate-200">كيف يتعلّم أسعار السيرفر من البداية؟</strong>{' '}
-              افتح <span className="font-mono text-slate-300">/shop</span> وتصفّح الأقسام مرة واحدة فقط، فيحفظ المود أسعار <strong className="text-slate-300">الشراء والبيع</strong> الرسمية لكل عنصر داخل <span className="font-mono text-slate-300">config/shulkerguard_prices.json</span> — ثم يقارن عروض <span className="font-mono text-slate-300">/ah</span> بها فوراً.
-            </p>
-            <p>
-              <strong className="text-slate-200">مزايا مقارنة /ah مع /shop:</strong>{' '}
-              إذا كان سعر العرض أقل من سعر البيع في <span className="font-mono text-slate-300">/shop</span> ينبّهك <strong className="text-emerald-300">بربح مضمون</strong>، وإذا كان أعلى من سعر الشراء في <span className="font-mono text-slate-300">/shop</span> يحذّرك لتشتريه من الشوب أرخص — وكل هذا بدون أي بوتات أو أوامر تلقائية.
-            </p>
+          <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-6 p-4 rounded-xl border border-[#232C3F] bg-[#0E121B]">
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <div className="text-xs font-semibold text-slate-200">
+                  الشكل الصحيح للمستودع على GitHub
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyWorkflow}
+                  className="px-3 py-1.5 text-xs font-medium rounded-md border border-[#2D3952] text-slate-200 hover:bg-[#192234] transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  {copiedWorkflow ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      تم نسخ build.yml
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      نسخ build.yml يدوياً
+                    </>
+                  )}
+                </button>
+              </div>
+              <pre
+                dir="ltr"
+                className="font-mono text-xs leading-6 text-slate-300 bg-[#0A0D13] border border-[#1E2636] rounded-lg p-3 overflow-x-auto"
+              >{`your-repo/
+├── .github/workflows/build.yml  <-- يجب أن يكون هنا بالضبط
+├── build.gradle
+├── gradle.properties
+├── settings.gradle
+└── src/`}</pre>
+            </div>
+
+            <div className="lg:col-span-6 p-4 rounded-xl border border-[#232C3F] bg-[#0E121B] text-xs text-slate-400 leading-6 space-y-2 flex flex-col justify-center">
+              <p>
+                <strong className="text-slate-200">لماذا لم يتعرف GitHub على ملف البناء؟</strong>{' '}
+                GitHub Actions يبحث حصراً عن <span className="font-mono text-slate-200">.github/workflows/build.yml</span> في الصفحة الرئيسية للمستودع. إذا رُفع داخل مجلد فرعي أو تجاهله المتصفح لأنه مخفي، فلن يظهر في Actions.
+              </p>
+              <p>
+                <strong className="text-slate-200">الحل السريع (ثانيتان):</strong>{' '}
+                اضغط زر <span className="text-slate-200 font-medium">&quot;نسخ build.yml يدوياً&quot;</span> بجانبك، ثم في GitHub اختر <span className="font-mono text-slate-200">Add file → Create new file</span> واكتب الاسم <span className="font-mono text-amber-300">.github/workflows/build.yml</span> والصق الكود واحفظه. الملف الجديد يكتشف مكان <span className="font-mono text-slate-200">build.gradle</span> تلقائياً حتى لو كان داخل مجلد فرعي!
+              </p>
+            </div>
           </div>
         </section>
       </main>

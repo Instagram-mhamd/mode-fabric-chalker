@@ -2,9 +2,7 @@ name: Build Shulker Guard (MC 26.2)
 
 on:
   push:
-    branches: [ "main", "master" ]
   pull_request:
-    branches: [ "main", "master" ]
   workflow_dispatch:
 
 jobs:
@@ -16,6 +14,20 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Locate build.gradle automatically
+        id: locate
+        run: |
+          if [ -f "build.gradle" ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          else
+            FOUND="$(find . -maxdepth 4 -name 'build.gradle' -not -path './.git/*' | head -n 1)"
+            if [ -z "$FOUND" ]; then
+              echo "::error::Could not find build.gradle anywhere in the repository."
+              exit 1
+            fi
+            echo "dir=$(dirname "$FOUND")" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Java 25
         uses: actions/setup-java@v4
@@ -29,6 +41,7 @@ jobs:
           gradle-version: '9.5.1'
 
       - name: Build Fabric Mod JAR
+        working-directory: ${{ steps.locate.outputs.dir }}
         run: gradle build --no-daemon
 
       - name: Upload built JAR artifact
@@ -36,6 +49,6 @@ jobs:
         with:
           name: shulker-guard-26.2-fabric
           path: |
-            build/libs/*.jar
-            !build/libs/*-sources.jar
+            ${{ steps.locate.outputs.dir }}/build/libs/*.jar
+            !${{ steps.locate.outputs.dir }}/build/libs/*-sources.jar
           if-no-files-found: error

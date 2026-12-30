@@ -35,21 +35,11 @@ export interface ModProjectFile {
   content: string;
 }
 
-export function getModProjectFiles(config: ModConfig): ModProjectFile[] {
-  const configJson = JSON.stringify(config, null, 2);
-
-  return [
-    {
-      path: '.github/workflows/build.yml',
-      language: 'yaml',
-      description: 'ملف بناء GitHub Actions التلقائي (Java 25 + Gradle 9.5.1)',
-      content: `name: Build Shulker Guard (MC 26.2)
+export const BUILD_WORKFLOW_YAML = `name: Build Shulker Guard (MC 26.2)
 
 on:
   push:
-    branches: [ "main", "master" ]
   pull_request:
-    branches: [ "main", "master" ]
   workflow_dispatch:
 
 jobs:
@@ -61,6 +51,20 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Locate build.gradle automatically
+        id: locate
+        run: |
+          if [ -f "build.gradle" ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          else
+            FOUND="$(find . -maxdepth 4 -name 'build.gradle' -not -path './.git/*' | head -n 1)"
+            if [ -z "$FOUND" ]; then
+              echo "::error::Could not find build.gradle anywhere in the repository."
+              exit 1
+            fi
+            echo "dir=$(dirname "$FOUND")" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Java 25
         uses: actions/setup-java@v4
@@ -74,6 +78,7 @@ jobs:
           gradle-version: '9.5.1'
 
       - name: Build Fabric Mod JAR
+        working-directory: \${{ steps.locate.outputs.dir }}
         run: gradle build --no-daemon
 
       - name: Upload built JAR artifact
@@ -81,9 +86,19 @@ jobs:
         with:
           name: shulker-guard-26.2-fabric
           path: |
-            build/libs/*.jar
-            !build/libs/*-sources.jar
-          if-no-files-found: error`,
+            \${{ steps.locate.outputs.dir }}/build/libs/*.jar
+            !\${{ steps.locate.outputs.dir }}/build/libs/*-sources.jar
+          if-no-files-found: error`;
+
+export function getModProjectFiles(config: ModConfig): ModProjectFile[] {
+  const configJson = JSON.stringify(config, null, 2);
+
+  return [
+    {
+      path: '.github/workflows/build.yml',
+      language: 'yaml',
+      description: 'ملف بناء GitHub Actions التلقائي (يكتشف مجلد build.gradle تلقائياً)',
+      content: BUILD_WORKFLOW_YAML,
     },
     {
       path: 'build.gradle',
@@ -1321,14 +1336,11 @@ SOFTWARE.`,
 
 export async function downloadModZip(config: ModConfig): Promise<void> {
   const zip = new JSZip();
-  const root = zip.folder('shulker-guard-26.2');
-  if (!root) {
-    throw new Error('Could not initialize zip folder');
-  }
-
   const files = getModProjectFiles(config);
+
+  // Place files directly at ZIP root so .github/workflows/build.yml stays at repository root on upload
   for (const file of files) {
-    root.file(file.path, file.content);
+    zip.file(file.path, file.content);
   }
 
   const blob = await zip.generateAsync({ type: 'blob' });
