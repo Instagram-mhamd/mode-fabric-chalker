@@ -1,0 +1,9 @@
+{
+  "shulkerguard.scam.junk_only": "⚠ SCAM WARNING: Contains junk only (%s)!",
+  "shulkerguard.scam.empty": "⚠ WARNING: This shulker box is completely EMPTY!",
+  "shulkerguard.scam.low_count": "⚠ SUSPICIOUS: Label claims high value, only %s item(s) inside (%s)",
+  "shulkerguard.info.filled": "Contents: %s/27 slots used",
+  "shulkerguard.info.empty": "Empty shulker box (0/27)",
+  "shulkerguard.info.hidden": "Server did not send container contents",
+  "shulkerguard.hud.title": "Held Shulker"
+}

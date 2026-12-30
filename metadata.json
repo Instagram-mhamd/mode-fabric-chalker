@@ -1,0 +1,6 @@
+{
+  "name": "Shulker Guard 26.2",
+  "description": "أداة ومشروع مود ماينكرافت 26.2 (Fabric) لكشف محتوى الشالكر بوكس في المزاد (AH) وخارجه وحمايتك من الغش، جاهز للرفع والبناء عبر GitHub Actions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
