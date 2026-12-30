@@ -38,7 +38,7 @@ public final class AuctionScanner {
 
         PriceDatabase.saveIfDirty(false);
 
-        if (mc.player == null || !(mc.screen instanceof AbstractContainerScreen<?> containerScreen)) {
+        if (mc.player == null || !(mc.gui.screen() instanceof AbstractContainerScreen<?> containerScreen)) {
             if (lastScreenIdentity != 0) {
                 lastScreenIdentity = 0;
                 SEEN_LISTING_FINGERPRINTS.clear();

@@ -812,7 +812,7 @@ public final class HeldShulkerHud {
         if (!config.enableHeldHudPreview) return;
 
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.screen != null || mc.options.hideGui) return;
+        if (mc.player == null || mc.gui.screen() != null || mc.gui.hud.isHidden()) return;
 
         ItemStack held = mc.player.getMainHandItem();
         if (!ShulkerInspection.isShulkerBox(held)) {
@@ -1219,7 +1219,7 @@ public final class AuctionScanner {
         ShulkerGuardConfig cfg = ShulkerGuardConfig.get();
         if (!cfg.enablePriceRadar || !cfg.autoLearnPrices) return;
         PriceDatabase.saveIfDirty(false);
-        if (mc.player == null || !(mc.screen instanceof AbstractContainerScreen<?> screen)) {
+        if (mc.player == null || !(mc.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
             if (lastScreenId != 0) { lastScreenId = 0; SEEN.clear(); PriceDatabase.saveIfDirty(true); }
             return;
         }

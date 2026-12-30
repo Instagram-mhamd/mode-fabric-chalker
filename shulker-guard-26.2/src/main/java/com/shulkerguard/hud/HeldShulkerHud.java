@@ -41,7 +41,7 @@ public final class HeldShulkerHud {
         }
 
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.screen != null || mc.options.hideGui) {
+        if (mc.player == null || mc.gui.screen() != null || mc.gui.hud.isHidden()) {
             return;
         }
 
