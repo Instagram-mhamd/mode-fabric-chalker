@@ -77,6 +77,15 @@ jobs:
         with:
           gradle-version: '9.5.1'
 
+      - name: Ensure valid Loom version
+        working-directory: \${{ steps.locate.outputs.dir }}
+        run: |
+          if grep -qE '^loom_version=1\\.17[[:space:]]*$' gradle.properties; then
+            sed -i -E 's/^loom_version=1\\.17([[:space:]]*)$/loom_version=1.17.21\\1/' gradle.properties
+            echo "Upgraded stale loom_version=1.17 to 1.17.21"
+          fi
+          grep '^loom_version=' gradle.properties || true
+
       - name: Build Fabric Mod JAR
         working-directory: \${{ steps.locate.outputs.dir }}
         run: gradle build --no-daemon
@@ -103,7 +112,7 @@ export function getModProjectFiles(config: ModConfig): ModProjectFile[] {
     {
       path: 'build.gradle',
       language: 'groovy',
-      description: 'ملف البناء الرسمي لـ Fabric Loom 1.17 وإصدار 26.2',
+      description: 'ملف البناء الرسمي لـ Fabric Loom 1.17.21 وإصدار 26.2',
       content: `plugins {
     id 'net.fabricmc.fabric-loom' version "\${loom_version}"
     id 'maven-publish'
@@ -176,7 +185,7 @@ org.gradle.configuration-cache=false
 # Minecraft 26.2 Unobfuscated Fabric Toolchain
 minecraft_version=26.2
 loader_version=0.19.3
-loom_version=1.17
+loom_version=1.17.21
 fabric_api_version=0.152.2+26.2
 
 # Mod Metadata
@@ -320,7 +329,7 @@ public class ShulkerGuardClient implements ClientModInitializer {
         AuctionScanner.register();
         HeldShulkerHud.register();
 
-        LOGGER.info("Shulker Guard v1.1.0 initialized for Minecraft 26.2");
+        LOGGER.info("Shulker Guard v1.2.0 initialized for Minecraft 26.2");
     }
 
     private static void appendShulkerInfo(
@@ -793,7 +802,7 @@ public final class HeldShulkerHud {
     public static void register() {
         HudElementRegistry.attachElementBefore(
                 VanillaHudElements.CHAT,
-                Identifier.of(ShulkerGuardClient.MOD_ID, "held_shulker_hud"),
+                Identifier.parse(ShulkerGuardClient.MOD_ID + ":held_shulker_hud"),
                 HeldShulkerHud::extractHud
         );
     }

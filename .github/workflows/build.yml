@@ -40,6 +40,15 @@ jobs:
         with:
           gradle-version: '9.5.1'
 
+      - name: Ensure valid Loom version
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: |
+          if grep -qE '^loom_version=1\.17[[:space:]]*$' gradle.properties; then
+            sed -i -E 's/^loom_version=1\.17([[:space:]]*)$/loom_version=1.17.21\1/' gradle.properties
+            echo "Upgraded stale loom_version=1.17 to 1.17.21"
+          fi
+          grep '^loom_version=' gradle.properties || true
+
       - name: Build Fabric Mod JAR
         working-directory: ${{ steps.locate.outputs.dir }}
         run: gradle build --no-daemon

@@ -29,7 +29,7 @@ public final class HeldShulkerHud {
     public static void register() {
         HudElementRegistry.attachElementBefore(
                 VanillaHudElements.CHAT,
-                Identifier.of(ShulkerGuardClient.MOD_ID, "held_shulker_hud"),
+                Identifier.parse(ShulkerGuardClient.MOD_ID + ":held_shulker_hud"),
                 HeldShulkerHud::extractHud
         );
     }

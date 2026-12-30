@@ -58,7 +58,7 @@ public class ShulkerGuardClient implements ClientModInitializer {
         // Register held-shulker HUD for live preview outside Auction House without opening
         HeldShulkerHud.register();
 
-        LOGGER.info("Shulker Guard v1.1.0 initialized for Minecraft 26.2 (Shulker Preview + Price Radar)");
+        LOGGER.info("Shulker Guard v1.2.0 initialized for Minecraft 26.2 (Shulker Preview + Price Radar)");
     }
 
     private static void appendShulkerInfo(
