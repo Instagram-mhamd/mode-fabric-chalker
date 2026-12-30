@@ -198,7 +198,7 @@ export default function App() {
           </h1>
 
           <p className="text-base text-slate-400 mt-5 leading-7 max-w-2xl">
-            إصدار <span className="font-mono text-slate-200">1.1.0</span> لماينكرافت 26.2 يجمع بين معاينة الشالكر بوكس 9×3 وكشف غش الورقة، مع <strong className="text-slate-200">رادار أسعار</strong> يتعلّم اقتصاد سيرفرك بصمت أثناء تصفحك العادي لـ <span className="font-mono text-slate-200">/ah</span> ليخبرك بالصفقات اللقطة واتجاه الأسعار اليومي.
+            إصدار <span className="font-mono text-slate-200">1.2.0</span> لماينكرافت 26.2 يكشف محتوى الشالكر بوكس 9×3، يتعلّم الأسعار الرسمية من <span className="font-mono text-slate-200">/shop</span>، ويقارن عروض <span className="font-mono text-slate-200">/ah</span> مباشرةً بها ليكشف <strong className="text-slate-200">الربح المضمون من البيع للشوب</strong> أو العروض الأغلى من الشوب.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -293,12 +293,12 @@ export default function App() {
 
           <div className="mt-6 p-4 rounded-xl border border-[#232C3F] bg-[#0E121B] text-xs text-slate-400 leading-6 space-y-2">
             <p>
-              <strong className="text-slate-200">هل يجب أن تفتح المزاد بنفسك ليتعلّم؟</strong>{' '}
-              نعم — تفتح <span className="font-mono text-slate-300">/ah</span> وتصفّح الصفحات كعادتك، والمود يلتقط الأسعار بصمت في الخلفية ويحفظها محلياً لكل سيرفر في <span className="font-mono text-slate-300">config/shulkerguard_prices.json</span>. لا يرسل أي أوامر أو بوتات للسيرفر حتى لا تتعرض لأي حظر.
+              <strong className="text-slate-200">كيف يتعلّم أسعار السيرفر من البداية؟</strong>{' '}
+              افتح <span className="font-mono text-slate-300">/shop</span> وتصفّح الأقسام مرة واحدة فقط، فيحفظ المود أسعار <strong className="text-slate-300">الشراء والبيع</strong> الرسمية لكل عنصر داخل <span className="font-mono text-slate-300">config/shulkerguard_prices.json</span> — ثم يقارن عروض <span className="font-mono text-slate-300">/ah</span> بها فوراً.
             </p>
             <p>
-              <strong className="text-slate-200">حماية البيانات من التلاعب:</strong>{' '}
-              العروض الخادعة (مثل ورقة باسم الترا) يتم تجاهلها تلقائياً عند حساب الأسعار، ويستخدم المود <strong className="text-slate-300">الوسيط (Median)</strong> حتى لا تفسد العروض الوهمية بالمليارات متوسط سعر السيرفر.
+              <strong className="text-slate-200">مزايا مقارنة /ah مع /shop:</strong>{' '}
+              إذا كان سعر العرض أقل من سعر البيع في <span className="font-mono text-slate-300">/shop</span> ينبّهك <strong className="text-emerald-300">بربح مضمون</strong>، وإذا كان أعلى من سعر الشراء في <span className="font-mono text-slate-300">/shop</span> يحذّرك لتشتريه من الشوب أرخص — وكل هذا بدون أي بوتات أو أوامر تلقائية.
             </p>
           </div>
         </section>

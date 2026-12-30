@@ -36,10 +36,12 @@ public final class PriceDatabase {
 
     public enum DealRating {
         LEARNING,
+        PROFIT_FLIP,
         STEAL_DEAL,
         GOOD_DEAL,
         FAIR,
-        OVERPRICED
+        OVERPRICED,
+        WORSE_THAN_SHOP
     }
 
     public static final class DailyStat {
@@ -70,6 +72,13 @@ public final class PriceDatabase {
         }
     }
 
+    public static final class ShopPriceRecord {
+        public String displayName = "";
+        public double buyUnitPrice = -1;
+        public double sellUnitPrice = -1;
+        public long lastSeenMs = 0L;
+    }
+
     public static final class ItemPriceRecord {
         public String displayName = "";
         public int totalSamples = 0;
@@ -78,9 +87,7 @@ public final class PriceDatabase {
         public Map<String, DailyStat> dailyHistory = new LinkedHashMap<>();
 
         public void addObservation(double unitPrice, String label, String dayKey) {
-            if (label != null && !label.isBlank()) {
-                this.displayName = label;
-            }
+            if (label != null && !label.isBlank()) this.displayName = label;
             this.totalSamples++;
             this.lastSeenMs = System.currentTimeMillis();
 
@@ -92,23 +99,17 @@ public final class PriceDatabase {
             DailyStat today = this.dailyHistory.get(dayKey);
             if (today == null) {
                 this.dailyHistory.put(dayKey, new DailyStat(unitPrice));
-                trimOldDays();
+                while (this.dailyHistory.size() > MAX_DAYS_HISTORY) {
+                    String oldestKey = this.dailyHistory.keySet().iterator().next();
+                    this.dailyHistory.remove(oldestKey);
+                }
             } else {
                 today.record(unitPrice);
             }
         }
 
-        private void trimOldDays() {
-            while (this.dailyHistory.size() > MAX_DAYS_HISTORY) {
-                String oldestKey = this.dailyHistory.keySet().iterator().next();
-                this.dailyHistory.remove(oldestKey);
-            }
-        }
-
         public double computeMedian() {
-            if (recentPrices.isEmpty()) {
-                return 0;
-            }
+            if (recentPrices.isEmpty()) return 0;
             List<Double> sorted = new ArrayList<>(recentPrices);
             Collections.sort(sorted);
             int mid = sorted.size() / 2;
@@ -119,23 +120,24 @@ public final class PriceDatabase {
         }
 
         public Double computeDailyTrendPercent() {
-            if (dailyHistory.size() < 2) {
-                return null;
-            }
+            if (dailyHistory.size() < 2) return null;
             List<DailyStat> stats = new ArrayList<>(dailyHistory.values());
-            DailyStat latest = stats.get(stats.size() - 1);
-            DailyStat previous = stats.get(stats.size() - 2);
-            double prevAvg = previous.average();
-            if (prevAvg <= 0) {
-                return null;
-            }
-            return ((latest.average() - prevAvg) / prevAvg) * 100.0;
+            double prevAvg = stats.get(stats.size() - 2).average();
+            if (prevAvg <= 0) return null;
+            return ((stats.get(stats.size() - 1).average() - prevAvg) / prevAvg) * 100.0;
         }
+    }
+
+    public static final class ServerData {
+        public Map<String, ItemPriceRecord> auctionItems = new HashMap<>();
+        public Map<String, ShopPriceRecord> shopPrices = new HashMap<>();
     }
 
     public record PriceEvaluation(
             double listedPrice,
             double medianPrice,
+            double shopBuyTotal,
+            double shopSellTotal,
             double diffPercent,
             int totalSamples,
             int daysTracked,
@@ -145,7 +147,7 @@ public final class PriceDatabase {
     }
 
     private static final class DatabaseRoot {
-        public Map<String, Map<String, ItemPriceRecord>> servers = new HashMap<>();
+        public Map<String, ServerData> servers = new HashMap<>();
     }
 
     private static DatabaseRoot root = new DatabaseRoot();
@@ -170,13 +172,10 @@ public final class PriceDatabase {
     }
 
     public static void saveIfDirty(boolean force) {
-        if (!dirty) {
-            return;
-        }
+        if (!dirty) return;
         long now = System.currentTimeMillis();
-        if (!force && (now - lastSaveMs) < SAVE_DEBOUNCE_MS) {
-            return;
-        }
+        if (!force && (now - lastSaveMs) < SAVE_DEBOUNCE_MS) return;
+
         try {
             Files.createDirectories(DB_PATH.getParent());
             try (Writer writer = Files.newBufferedWriter(DB_PATH)) {
@@ -197,8 +196,12 @@ public final class PriceDatabase {
         return "singleplayer";
     }
 
+    public static String buildBaseShopKey(ItemStack stack) {
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+    }
+
     public static String buildItemKey(ItemStack stack) {
-        String baseId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        String baseId = buildBaseShopKey(stack);
         if (ShulkerInspection.isShulkerBox(stack)) {
             ShulkerInspection.InspectionResult inspection = ShulkerInspection.inspect(stack);
             if (!inspection.hasContainerComponent() || inspection.filledSlots() == 0) {
@@ -207,31 +210,35 @@ public final class PriceDatabase {
             if (inspection.isSuspicious()) {
                 return "shulker:suspicious:" + inspection.filledSlots();
             }
-            // Group legitimate shulkers by primary item signature so prices stay accurate
             String label = AuctionLoreParser.stripFormatting(stack.getHoverName().getString())
                     .toLowerCase(Locale.ROOT)
                     .replaceAll("[^a-z0-9\\u0600-\\u06FF]+", "_")
                     .replaceAll("^_+|_+$", "");
-            if (label.isEmpty()) {
-                label = "filled_" + inspection.filledSlots();
-            }
-            return "shulker:" + label;
+            return "shulker:" + (label.isEmpty() ? "filled_" + inspection.filledSlots() : label);
         }
+        return baseId + (stack.getCount() > 1 ? ":unit" : ":single");
+    }
 
-        int countSuffix = stack.getCount() > 1 ? ":unit" : ":single";
-        return baseId + countSuffix;
+    public static void recordShopPrices(ItemStack stack, double totalBuyPrice, double totalSellPrice) {
+        if (stack.isEmpty() || (totalBuyPrice <= 0 && totalSellPrice <= 0)) return;
+
+        String serverKey = currentServerKey();
+        String shopKey = buildBaseShopKey(stack);
+        int count = Math.max(1, stack.getCount());
+
+        ServerData serverData = root.servers.computeIfAbsent(serverKey, k -> new ServerData());
+        ShopPriceRecord record = serverData.shopPrices.computeIfAbsent(shopKey, k -> new ShopPriceRecord());
+        record.displayName = AuctionLoreParser.stripFormatting(stack.getHoverName().getString());
+        if (totalBuyPrice > 0) record.buyUnitPrice = totalBuyPrice / count;
+        if (totalSellPrice > 0) record.sellUnitPrice = totalSellPrice / count;
+        record.lastSeenMs = System.currentTimeMillis();
+        dirty = true;
     }
 
     public static void recordObservation(ItemStack stack, double totalPrice) {
-        if (stack.isEmpty() || totalPrice <= 0) {
+        if (stack.isEmpty() || totalPrice <= 0) return;
+        if (ShulkerInspection.isShulkerBox(stack) && ShulkerInspection.inspect(stack).isSuspicious()) {
             return;
-        }
-        // Never pollute legitimate shulker price history with scam listings
-        if (ShulkerInspection.isShulkerBox(stack)) {
-            ShulkerInspection.InspectionResult inspection = ShulkerInspection.inspect(stack);
-            if (inspection.isSuspicious()) {
-                return;
-            }
         }
 
         String serverKey = currentServerKey();
@@ -241,69 +248,93 @@ public final class PriceDatabase {
                 ? totalPrice
                 : (totalPrice / Math.max(1, stack.getCount()));
 
-        Map<String, ItemPriceRecord> serverMap = root.servers.computeIfAbsent(serverKey, k -> new HashMap<>());
-        ItemPriceRecord record = serverMap.computeIfAbsent(itemKey, k -> new ItemPriceRecord());
+        ServerData serverData = root.servers.computeIfAbsent(serverKey, k -> new ServerData());
+        ItemPriceRecord record = serverData.auctionItems.computeIfAbsent(itemKey, k -> new ItemPriceRecord());
         String displayName = AuctionLoreParser.stripFormatting(stack.getHoverName().getString());
         record.addObservation(normalizedPrice, displayName, dayKey);
         dirty = true;
     }
 
-    public static PriceEvaluation evaluate(ItemStack stack, double listedTotalPrice) {
-        if (stack.isEmpty() || listedTotalPrice <= 0) {
-            return null;
-        }
-
-        Map<String, ItemPriceRecord> serverMap = root.servers.get(currentServerKey());
-        if (serverMap == null) {
-            return new PriceEvaluation(listedTotalPrice, 0, 0, 0, 0, null, DealRating.LEARNING);
-        }
-
-        ItemPriceRecord record = serverMap.get(buildItemKey(stack));
-        int minSamples = Math.max(2, ShulkerGuardConfig.get().minSamplesBeforeRating);
-        if (record == null || record.totalSamples < minSamples) {
-            int seen = record == null ? 0 : record.totalSamples;
-            int days = record == null ? 0 : record.dailyHistory.size();
-            return new PriceEvaluation(listedTotalPrice, 0, 0, seen, days, null, DealRating.LEARNING);
-        }
-
-        double normalizedPrice = ShulkerInspection.isShulkerBox(stack)
-                ? listedTotalPrice
-                : (listedTotalPrice / Math.max(1, stack.getCount()));
-        double median = record.computeMedian();
-        if (median <= 0) {
-            return new PriceEvaluation(listedTotalPrice, 0, 0, record.totalSamples, record.dailyHistory.size(), null, DealRating.LEARNING);
-        }
-
-        double ratio = normalizedPrice / median;
-        double diffPercent = (ratio - 1.0) * 100.0;
-        DealRating rating;
-        if (ratio <= 0.75) {
-            rating = DealRating.STEAL_DEAL;
-        } else if (ratio <= 0.88) {
-            rating = DealRating.GOOD_DEAL;
-        } else if (ratio <= 1.15) {
-            rating = DealRating.FAIR;
-        } else {
-            rating = DealRating.OVERPRICED;
-        }
-
-        double comparableMedian = ShulkerInspection.isShulkerBox(stack)
-                ? median
-                : (median * Math.max(1, stack.getCount()));
-
-        return new PriceEvaluation(
-                listedTotalPrice,
-                comparableMedian,
-                diffPercent,
-                record.totalSamples,
-                record.dailyHistory.size(),
-                record.computeDailyTrendPercent(),
-                rating
-        );
+    public static ShopPriceRecord getShopRecord(ItemStack stack) {
+        ServerData serverData = root.servers.get(currentServerKey());
+        if (serverData == null || serverData.shopPrices == null) return null;
+        return serverData.shopPrices.get(buildBaseShopKey(stack));
     }
 
-    public static int getLearnedItemCountForCurrentServer() {
-        Map<String, ItemPriceRecord> serverMap = root.servers.get(currentServerKey());
-        return serverMap == null ? 0 : serverMap.size();
+    public static PriceEvaluation evaluate(ItemStack stack, double listedTotalPrice) {
+        if (stack.isEmpty() || listedTotalPrice <= 0) return null;
+
+        ServerData serverData = root.servers.get(currentServerKey());
+        int count = Math.max(1, stack.getCount());
+
+        double shopBuyTotal = -1;
+        double shopSellTotal = -1;
+        if (serverData != null && serverData.shopPrices != null && !ShulkerInspection.isShulkerBox(stack)) {
+            ShopPriceRecord shopRec = serverData.shopPrices.get(buildBaseShopKey(stack));
+            if (shopRec != null) {
+                if (shopRec.buyUnitPrice > 0) shopBuyTotal = shopRec.buyUnitPrice * count;
+                if (shopRec.sellUnitPrice > 0) shopSellTotal = shopRec.sellUnitPrice * count;
+            }
+        }
+
+        ItemPriceRecord ahRec = (serverData == null || serverData.auctionItems == null)
+                ? null
+                : serverData.auctionItems.get(buildItemKey(stack));
+        int minSamples = Math.max(2, ShulkerGuardConfig.get().minSamplesBeforeRating);
+        boolean hasAhStats = ahRec != null && ahRec.totalSamples >= minSamples;
+
+        double comparableMedian = 0;
+        double diffPercent = 0;
+        int samples = ahRec == null ? 0 : ahRec.totalSamples;
+        int days = ahRec == null ? 0 : ahRec.dailyHistory.size();
+        Double dailyTrend = ahRec == null ? null : ahRec.computeDailyTrendPercent();
+
+        if (hasAhStats) {
+            double unitMedian = ahRec.computeMedian();
+            comparableMedian = ShulkerInspection.isShulkerBox(stack) ? unitMedian : (unitMedian * count);
+            if (comparableMedian > 0) {
+                diffPercent = ((listedTotalPrice / comparableMedian) - 1.0) * 100.0;
+            }
+        }
+
+        // Priority 1: Check official /shop buy/sell arbitrage immediately (even with 0 AH samples!)
+        if (shopSellTotal > 0 && listedTotalPrice < shopSellTotal) {
+            return new PriceEvaluation(
+                    listedTotalPrice, comparableMedian, shopBuyTotal, shopSellTotal,
+                    ((listedTotalPrice / shopSellTotal) - 1.0) * 100.0,
+                    samples, days, dailyTrend, DealRating.PROFIT_FLIP
+            );
+        }
+        if (shopBuyTotal > 0 && listedTotalPrice > shopBuyTotal) {
+            return new PriceEvaluation(
+                    listedTotalPrice, comparableMedian, shopBuyTotal, shopSellTotal,
+                    ((listedTotalPrice / shopBuyTotal) - 1.0) * 100.0,
+                    samples, days, dailyTrend, DealRating.WORSE_THAN_SHOP
+            );
+        }
+
+        // Priority 2: Use learned AH median when enough samples exist
+        if (hasAhStats && comparableMedian > 0) {
+            double ratio = listedTotalPrice / comparableMedian;
+            DealRating rating;
+            if (ratio <= 0.75) {
+                rating = DealRating.STEAL_DEAL;
+            } else if (ratio <= 0.88) {
+                rating = DealRating.GOOD_DEAL;
+            } else if (ratio <= 1.15) {
+                rating = DealRating.FAIR;
+            } else {
+                rating = DealRating.OVERPRICED;
+            }
+            return new PriceEvaluation(
+                    listedTotalPrice, comparableMedian, shopBuyTotal, shopSellTotal,
+                    diffPercent, samples, days, dailyTrend, rating
+            );
+        }
+
+        return new PriceEvaluation(
+                listedTotalPrice, 0, shopBuyTotal, shopSellTotal,
+                0, samples, days, null, DealRating.LEARNING
+        );
     }
 }

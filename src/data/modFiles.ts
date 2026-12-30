@@ -165,7 +165,7 @@ loom_version=1.17
 fabric_api_version=0.152.2+26.2
 
 # Mod Metadata
-mod_version=1.1.0
+mod_version=1.2.0
 maven_group=com.shulkerguard
 archives_base_name=shulker-guard`,
     },
@@ -404,6 +404,19 @@ public class ShulkerGuardClient implements ClientModInitializer {
         String verdictText;
         ChatFormatting verdictColor;
         switch (eval.rating()) {
+            case PROFIT_FLIP -> {
+                double profit = eval.shopSellTotal() - eval.listedPrice();
+                verdictText = ar
+                        ? "ربح مضمون من البيع للشوب! (+" + AuctionLoreParser.formatCompact(profit) + ")"
+                        : "GUARANTEED SHOP PROFIT! (+" + AuctionLoreParser.formatCompact(profit) + ")";
+                verdictColor = ChatFormatting.GREEN;
+            }
+            case WORSE_THAN_SHOP -> {
+                verdictText = ar
+                        ? "أغلى من الشوب! اشترِ من /shop بـ " + AuctionLoreParser.formatCompact(eval.shopBuyTotal())
+                        : "WORSE THAN SHOP! Buy in /shop for " + AuctionLoreParser.formatCompact(eval.shopBuyTotal());
+                verdictColor = ChatFormatting.RED;
+            }
             case STEAL_DEAL -> { verdictText = ar ? "صفقة لقطة!" : "STEAL DEAL!"; verdictColor = ChatFormatting.GREEN; }
             case GOOD_DEAL -> { verdictText = ar ? "سعر ممتاز" : "Good Deal"; verdictColor = ChatFormatting.DARK_GREEN; }
             case FAIR -> { verdictText = ar ? "سعر طبيعي" : "Fair Price"; verdictColor = ChatFormatting.YELLOW; }
@@ -411,12 +424,22 @@ public class ShulkerGuardClient implements ClientModInitializer {
             default -> { return; }
         }
 
-        String mainLine = ar
-                ? "تحليل السعر: " + verdictText + " (" + diffText + " · متوسط السيرفر " + medianText + ")"
-                : "Price Check: " + verdictText + " (" + diffText + " · avg " + medianText + ")";
+        String mainLine = (eval.rating() == PriceDatabase.DealRating.PROFIT_FLIP || eval.rating() == PriceDatabase.DealRating.WORSE_THAN_SHOP)
+                ? (ar ? "مقارنة /shop: " : "/shop Check: ") + verdictText
+                : (ar ? "تحليل السعر: " + verdictText + " (" + diffText + " · متوسط السيرفر " + medianText + ")"
+                      : "Price Check: " + verdictText + " (" + diffText + " · avg " + medianText + ")");
         lines.add(Component.literal(mainLine).withStyle(verdictColor, ChatFormatting.BOLD));
 
-        if (config.showDailyTrend) {
+        if (eval.shopBuyTotal() > 0 || eval.shopSellTotal() > 0) {
+            String shopInfo = ar
+                    ? "أسعار /shop المحفوظة: شراء " + (eval.shopBuyTotal() > 0 ? AuctionLoreParser.formatCompact(eval.shopBuyTotal()) : "—")
+                      + " · بيع " + (eval.shopSellTotal() > 0 ? AuctionLoreParser.formatCompact(eval.shopSellTotal()) : "—")
+                    : "Saved /shop: Buy " + (eval.shopBuyTotal() > 0 ? AuctionLoreParser.formatCompact(eval.shopBuyTotal()) : "—")
+                      + " · Sell " + (eval.shopSellTotal() > 0 ? AuctionLoreParser.formatCompact(eval.shopSellTotal()) : "—");
+            lines.add(Component.literal(shopInfo).withStyle(ChatFormatting.AQUA));
+        }
+
+        if (config.showDailyTrend && eval.totalSamples() > 0) {
             String trendPart = "";
             if (eval.dailyTrendPercent() != null) {
                 double t = eval.dailyTrendPercent();
@@ -924,39 +947,50 @@ public final class ShulkerGuardConfig {
     {
       path: 'src/main/java/com/shulkerguard/market/AuctionLoreParser.java',
       language: 'java',
-      description: 'قراءة وتحليل الأسعار العربية والإنجليزية من وصف العروض داخل /ah',
+      description: 'قراءة وتحليل أسعار /ah و /shop (شراء وبيع) بالعربية والإنجليزية',
       content: `package com.shulkerguard.market;
 
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
-
-import java.util.List;
-import java.util.Locale;
-import java.util.OptionalDouble;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.*;
+import java.util.regex.*;
 
 public final class AuctionLoreParser {
-    private static final List<String> AUCTION_TITLE_KEYWORDS = List.of(
-            "auction", "ah", "market", "bidding", "bin",
-            "مزاد", "المزاد", "سوق", "السوق", "عروض"
-    );
+    private static final List<String> AUCTION_TITLE_KEYWORDS = List.of("auction", "ah", "market", "bidding", "bin", "مزاد", "المزاد", "سوق", "السوق", "عروض");
+    private static final List<String> SHOP_TITLE_KEYWORDS = List.of("shop", "store", "merchant", "blocks", "ores", "farming", "food", "mob drops", "شوب", "الشوب", "متجر", "المتجر", "محل", "شراء", "بيع");
     private static final Pattern COLOR_CODE_PATTERN = Pattern.compile("§[0-9a-fk-orx]", Pattern.CASE_INSENSITIVE);
-    private static final Pattern LABELED_PRICE_PATTERN = Pattern.compile(
-            "(?:price|cost|buy\\\\s*(?:it\\\\s*)?now|bin|bid|starting\\\\s*bid|total|السعر|سعر|التكلفة|شراء|مزايدة)\\\\s*[:：\\\\-]?\\\\s*(?:\\\\$|€|£|usd)?\\\\s*([0-9][0-9.,\\\\s]*)\\\\s*([kmbKMB])?",
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
-    );
-    private static final Pattern CURRENCY_PATTERN = Pattern.compile(
-            "(?:\\\\$\\\\s*([0-9][0-9.,]*)\\\\s*([kmbKMB])?)|(?:([0-9][0-9.,]*)\\\\s*([kmbKMB])?\\\\s*(?:coins?|coin|عملة|عملات|دولار))",
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
-    );
+    private static final Pattern LABELED_PRICE_PATTERN = Pattern.compile("(?:price|cost|buy\\\\s*(?:it\\\\s*)?now|bin|bid|starting\\\\s*bid|total|السعر|سعر|التكلفة|مزايدة)\\\\s*[:：\\\\-]?\\\\s*(?:\\\\$|€|£|usd)?\\\\s*([0-9][0-9.,\\\\s]*)\\\\s*([kmbKMB])?", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern SHOP_BUY_PATTERN = Pattern.compile("(?:buy\\\\s*price|buy\\\\s*for|left[\\\\s\\\\-]*click.*?buy|buy|سعر\\\\s*الشراء|للشراء|شراء)\\\\s*[:：\\\\-]?\\\\s*(?:\\\\$|€|£|usd)?\\\\s*([0-9][0-9.,\\\\s]*)\\\\s*([kmbKMB])?", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern SHOP_SELL_PATTERN = Pattern.compile("(?:sell\\\\s*price|sell\\\\s*for|right[\\\\s\\\\-]*click.*?sell|sell|سعر\\\\s*البيع|للبيع|بيع)\\\\s*[:：\\\\-]?\\\\s*(?:\\\\$|€|£|usd)?\\\\s*([0-9][0-9.,\\\\s]*)\\\\s*([kmbKMB])?", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern CURRENCY_PATTERN = Pattern.compile("(?:\\\\$\\\\s*([0-9][0-9.,]*)\\\\s*([kmbKMB])?)|(?:([0-9][0-9.,]*)\\\\s*([kmbKMB])?\\\\s*(?:coins?|coin|عملة|عملات|دولار))", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    public record ShopPrices(double buyPrice, double sellPrice) { public boolean hasAny() { return buyPrice > 0 || sellPrice > 0; } }
 
     public static boolean isAuctionScreenTitle(Component title) {
         if (title == null) return false;
-        String normalized = stripFormatting(title.getString()).toLowerCase(Locale.ROOT);
-        return AUCTION_TITLE_KEYWORDS.stream().anyMatch(normalized::contains);
+        String n = stripFormatting(title.getString()).toLowerCase(Locale.ROOT);
+        return AUCTION_TITLE_KEYWORDS.stream().anyMatch(n::contains);
+    }
+
+    public static boolean isShopScreenTitle(Component title) {
+        if (title == null || isAuctionScreenTitle(title)) return false;
+        String n = stripFormatting(title.getString()).toLowerCase(Locale.ROOT);
+        return SHOP_TITLE_KEYWORDS.stream().anyMatch(n::contains);
+    }
+
+    public static Optional<ShopPrices> parseShopPrices(ItemStack stack) {
+        ItemLore lore = stack.get(DataComponents.LORE);
+        if (lore == null) return Optional.empty();
+        double buy = -1, sell = -1;
+        for (Component c : lore.lines()) {
+            String line = stripFormatting(c.getString()).trim();
+            if (buy <= 0) { Matcher mb = SHOP_BUY_PATTERN.matcher(line); if (mb.find()) buy = parseNum(mb.group(1), mb.group(2)); }
+            if (sell <= 0) { Matcher ms = SHOP_SELL_PATTERN.matcher(line); if (ms.find()) sell = parseNum(ms.group(1), ms.group(2)); }
+        }
+        ShopPrices res = new ShopPrices(buy, sell);
+        return res.hasAny() ? Optional.of(res) : Optional.empty();
     }
 
     public static OptionalDouble parsePrice(ItemStack stack) {
@@ -964,19 +998,13 @@ public final class AuctionLoreParser {
         if (lore == null) return OptionalDouble.empty();
         for (Component c : lore.lines()) {
             Matcher m = LABELED_PRICE_PATTERN.matcher(stripFormatting(c.getString()).trim());
-            if (m.find()) {
-                double v = parseNum(m.group(1), m.group(2));
-                if (v > 0) return OptionalDouble.of(v);
-            }
+            if (m.find()) { double v = parseNum(m.group(1), m.group(2)); if (v > 0) return OptionalDouble.of(v); }
         }
         for (Component c : lore.lines()) {
             String line = stripFormatting(c.getString()).trim();
             if (line.toLowerCase(Locale.ROOT).contains("page") || line.contains("صفحة")) continue;
             Matcher m = CURRENCY_PATTERN.matcher(line);
-            if (m.find()) {
-                double v = parseNum(m.group(1) != null ? m.group(1) : m.group(3), m.group(2) != null ? m.group(2) : m.group(4));
-                if (v > 0) return OptionalDouble.of(v);
-            }
+            if (m.find()) { double v = parseNum(m.group(1) != null ? m.group(1) : m.group(3), m.group(2) != null ? m.group(2) : m.group(4)); if (v > 0) return OptionalDouble.of(v); }
         }
         return OptionalDouble.empty();
     }
@@ -985,21 +1013,12 @@ public final class AuctionLoreParser {
         if (raw == null || raw.isBlank()) return -1;
         try {
             double v = Double.parseDouble(raw.replace(" ", "").replace(",", ""));
-            if (suffix != null) {
-                switch (suffix.toLowerCase(Locale.ROOT)) {
-                    case "k" -> v *= 1_000.0;
-                    case "m" -> v *= 1_000_000.0;
-                    case "b" -> v *= 1_000_000_000.0;
-                }
-            }
+            if (suffix != null) switch (suffix.toLowerCase(Locale.ROOT)) { case "k" -> v *= 1e3; case "m" -> v *= 1e6; case "b" -> v *= 1e9; }
             return (Double.isFinite(v) && v > 0 && v <= 1e15) ? v : -1;
         } catch (NumberFormatException e) { return -1; }
     }
 
-    public static String stripFormatting(String input) {
-        return input == null ? "" : COLOR_CODE_PATTERN.matcher(input).replaceAll("");
-    }
-
+    public static String stripFormatting(String input) { return input == null ? "" : COLOR_CODE_PATTERN.matcher(input).replaceAll(""); }
     public static String formatCompact(double value) {
         if (value >= 1e9) return String.format(Locale.ROOT, "$%.2fB", value / 1e9);
         if (value >= 1e6) return String.format(Locale.ROOT, "$%.2fM", value / 1e6);
@@ -1011,12 +1030,9 @@ public final class AuctionLoreParser {
     {
       path: 'src/main/java/com/shulkerguard/market/PriceDatabase.java',
       language: 'java',
-      description: 'قاعدة بيانات أسعار لكل سيرفر مع سجل يومي وحساب الوسيط والاتجاه',
+      description: 'قاعدة بيانات أسعار /ah و /shop لكل سيرفر مع كشف الربح المضمون من البيع للشوب',
       content: `package com.shulkerguard.market;
 
-// Full implementation included in /shulker-guard-26.2/src/main/java/com/shulkerguard/market/PriceDatabase.java
-// Stores per-server JSON history in config/shulkerguard_prices.json (up to 30 days & 120 recent prices per item).
-// Uses outlier-resistant median to detect STEAL_DEAL / GOOD_DEAL / FAIR / OVERPRICED and daily trends.
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.shulkerguard.ShulkerGuardClient;
@@ -1034,7 +1050,7 @@ import java.util.*;
 public final class PriceDatabase {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path DB_PATH = FabricLoader.getInstance().getConfigDir().resolve("shulkerguard_prices.json");
-    public enum DealRating { LEARNING, STEAL_DEAL, GOOD_DEAL, FAIR, OVERPRICED }
+    public enum DealRating { LEARNING, PROFIT_FLIP, STEAL_DEAL, GOOD_DEAL, FAIR, OVERPRICED, WORSE_THAN_SHOP }
     public static final class DailyStat {
         public double min, max, sum; public int count;
         public DailyStat() {}
@@ -1042,16 +1058,13 @@ public final class PriceDatabase {
         public void record(double p) { min = Math.min(min, p); max = Math.max(max, p); sum += p; count++; }
         public double average() { return count == 0 ? 0 : sum / count; }
     }
+    public static final class ShopPriceRecord { public String displayName = ""; public double buyUnitPrice = -1, sellUnitPrice = -1; public long lastSeenMs = 0L; }
     public static final class ItemPriceRecord {
-        public String displayName = "";
-        public int totalSamples = 0;
-        public long lastSeenMs = 0L;
-        public List<Double> recentPrices = new ArrayList<>();
-        public Map<String, DailyStat> dailyHistory = new LinkedHashMap<>();
+        public String displayName = ""; public int totalSamples = 0; public long lastSeenMs = 0L;
+        public List<Double> recentPrices = new ArrayList<>(); public Map<String, DailyStat> dailyHistory = new LinkedHashMap<>();
         public void addObservation(double unitPrice, String label, String dayKey) {
             if (label != null && !label.isBlank()) displayName = label;
-            totalSamples++; lastSeenMs = System.currentTimeMillis();
-            recentPrices.add(unitPrice);
+            totalSamples++; lastSeenMs = System.currentTimeMillis(); recentPrices.add(unitPrice);
             while (recentPrices.size() > 120) recentPrices.remove(0);
             DailyStat today = dailyHistory.get(dayKey);
             if (today == null) { dailyHistory.put(dayKey, new DailyStat(unitPrice)); while (dailyHistory.size() > 30) dailyHistory.remove(dailyHistory.keySet().iterator().next()); }
@@ -1070,11 +1083,12 @@ public final class PriceDatabase {
             return prev <= 0 ? null : ((stats.get(stats.size() - 1).average() - prev) / prev) * 100.0;
         }
     }
-    public record PriceEvaluation(double listedPrice, double medianPrice, double diffPercent, int totalSamples, int daysTracked, Double dailyTrendPercent, DealRating rating) {}
-    private static final class DatabaseRoot { public Map<String, Map<String, ItemPriceRecord>> servers = new HashMap<>(); }
+    public static final class ServerData { public Map<String, ItemPriceRecord> auctionItems = new HashMap<>(); public Map<String, ShopPriceRecord> shopPrices = new HashMap<>(); }
+    public record PriceEvaluation(double listedPrice, double medianPrice, double shopBuyTotal, double shopSellTotal, double diffPercent, int totalSamples, int daysTracked, Double dailyTrendPercent, DealRating rating) {}
+    private static final class DatabaseRoot { public Map<String, ServerData> servers = new HashMap<>(); }
     private static DatabaseRoot root = new DatabaseRoot();
-    private static boolean dirty = false;
-    private static long lastSaveMs = 0L;
+    private static boolean dirty = false; private static long lastSaveMs = 0L;
+
     public static void load() {
         if (!Files.exists(DB_PATH)) { root = new DatabaseRoot(); return; }
         try (Reader r = Files.newBufferedReader(DB_PATH)) {
@@ -1096,8 +1110,9 @@ public final class PriceDatabase {
         Minecraft mc = Minecraft.getInstance();
         return (mc.getCurrentServer() != null && mc.getCurrentServer().ip != null) ? mc.getCurrentServer().ip.toLowerCase(Locale.ROOT) : "singleplayer";
     }
+    public static String buildBaseShopKey(ItemStack stack) { return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(); }
     public static String buildItemKey(ItemStack stack) {
-        String baseId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        String baseId = buildBaseShopKey(stack);
         if (ShulkerInspection.isShulkerBox(stack)) {
             var info = ShulkerInspection.inspect(stack);
             if (!info.hasContainerComponent() || info.filledSlots() == 0) return "shulker:empty";
@@ -1107,34 +1122,58 @@ public final class PriceDatabase {
         }
         return baseId + (stack.getCount() > 1 ? ":unit" : ":single");
     }
+    public static void recordShopPrices(ItemStack stack, double totalBuy, double totalSell) {
+        if (stack.isEmpty() || (totalBuy <= 0 && totalSell <= 0)) return;
+        int c = Math.max(1, stack.getCount());
+        ServerData sd = root.servers.computeIfAbsent(currentServerKey(), k -> new ServerData());
+        ShopPriceRecord rec = sd.shopPrices.computeIfAbsent(buildBaseShopKey(stack), k -> new ShopPriceRecord());
+        rec.displayName = AuctionLoreParser.stripFormatting(stack.getHoverName().getString());
+        if (totalBuy > 0) rec.buyUnitPrice = totalBuy / c;
+        if (totalSell > 0) rec.sellUnitPrice = totalSell / c;
+        rec.lastSeenMs = System.currentTimeMillis();
+        dirty = true;
+    }
     public static void recordObservation(ItemStack stack, double totalPrice) {
         if (stack.isEmpty() || totalPrice <= 0) return;
         if (ShulkerInspection.isShulkerBox(stack) && ShulkerInspection.inspect(stack).isSuspicious()) return;
         double unit = ShulkerInspection.isShulkerBox(stack) ? totalPrice : totalPrice / Math.max(1, stack.getCount());
-        root.servers.computeIfAbsent(currentServerKey(), k -> new HashMap<>())
+        root.servers.computeIfAbsent(currentServerKey(), k -> new ServerData()).auctionItems
                 .computeIfAbsent(buildItemKey(stack), k -> new ItemPriceRecord())
                 .addObservation(unit, AuctionLoreParser.stripFormatting(stack.getHoverName().getString()), LocalDate.now().toString());
         dirty = true;
     }
     public static PriceEvaluation evaluate(ItemStack stack, double listedTotalPrice) {
         if (stack.isEmpty() || listedTotalPrice <= 0) return null;
-        var map = root.servers.get(currentServerKey());
-        var rec = map == null ? null : map.get(buildItemKey(stack));
+        ServerData sd = root.servers.get(currentServerKey());
+        int c = Math.max(1, stack.getCount());
+        double shopBuy = -1, shopSell = -1;
+        if (sd != null && sd.shopPrices != null && !ShulkerInspection.isShulkerBox(stack)) {
+            ShopPriceRecord sr = sd.shopPrices.get(buildBaseShopKey(stack));
+            if (sr != null) { if (sr.buyUnitPrice > 0) shopBuy = sr.buyUnitPrice * c; if (sr.sellUnitPrice > 0) shopSell = sr.sellUnitPrice * c; }
+        }
+        ItemPriceRecord rec = (sd == null || sd.auctionItems == null) ? null : sd.auctionItems.get(buildItemKey(stack));
         int min = Math.max(2, ShulkerGuardConfig.get().minSamplesBeforeRating);
-        if (rec == null || rec.totalSamples < min) return new PriceEvaluation(listedTotalPrice, 0, 0, rec == null ? 0 : rec.totalSamples, rec == null ? 0 : rec.dailyHistory.size(), null, DealRating.LEARNING);
-        double unit = ShulkerInspection.isShulkerBox(stack) ? listedTotalPrice : listedTotalPrice / Math.max(1, stack.getCount());
-        double median = rec.computeMedian();
-        if (median <= 0) return new PriceEvaluation(listedTotalPrice, 0, 0, rec.totalSamples, rec.dailyHistory.size(), null, DealRating.LEARNING);
-        double ratio = unit / median;
-        DealRating rating = ratio <= 0.75 ? DealRating.STEAL_DEAL : (ratio <= 0.88 ? DealRating.GOOD_DEAL : (ratio <= 1.15 ? DealRating.FAIR : DealRating.OVERPRICED));
-        return new PriceEvaluation(listedTotalPrice, ShulkerInspection.isShulkerBox(stack) ? median : median * Math.max(1, stack.getCount()), (ratio - 1.0) * 100.0, rec.totalSamples, rec.dailyHistory.size(), rec.computeDailyTrendPercent(), rating);
+        boolean hasAh = rec != null && rec.totalSamples >= min;
+        double median = hasAh ? (ShulkerInspection.isShulkerBox(stack) ? rec.computeMedian() : rec.computeMedian() * c) : 0;
+        double diff = (hasAh && median > 0) ? ((listedTotalPrice / median) - 1.0) * 100.0 : 0;
+        int samples = rec == null ? 0 : rec.totalSamples;
+        int days = rec == null ? 0 : rec.dailyHistory.size();
+        Double trend = rec == null ? null : rec.computeDailyTrendPercent();
+        if (shopSell > 0 && listedTotalPrice < shopSell) return new PriceEvaluation(listedTotalPrice, median, shopBuy, shopSell, ((listedTotalPrice / shopSell) - 1.0) * 100.0, samples, days, trend, DealRating.PROFIT_FLIP);
+        if (shopBuy > 0 && listedTotalPrice > shopBuy) return new PriceEvaluation(listedTotalPrice, median, shopBuy, shopSell, ((listedTotalPrice / shopBuy) - 1.0) * 100.0, samples, days, trend, DealRating.WORSE_THAN_SHOP);
+        if (hasAh && median > 0) {
+            double r = listedTotalPrice / median;
+            DealRating dr = r <= 0.75 ? DealRating.STEAL_DEAL : (r <= 0.88 ? DealRating.GOOD_DEAL : (r <= 1.15 ? DealRating.FAIR : DealRating.OVERPRICED));
+            return new PriceEvaluation(listedTotalPrice, median, shopBuy, shopSell, diff, samples, days, trend, dr);
+        }
+        return new PriceEvaluation(listedTotalPrice, 0, shopBuy, shopSell, 0, samples, days, null, DealRating.LEARNING);
     }
 }`,
     },
     {
       path: 'src/main/java/com/shulkerguard/market/AuctionScanner.java',
       language: 'java',
-      description: 'ماسح سلبي يتعلم الأسعار تلقائياً أثناء تصفحك /ah دون أي بوتات',
+      description: 'ماسح سلبي يتعلم أسعار /ah و /shop تلقائياً أثناء التصفح العادي',
       content: `package com.shulkerguard.market;
 
 import com.shulkerguard.config.ShulkerGuardConfig;
@@ -1143,43 +1182,46 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import java.util.HashSet;
-import java.util.OptionalDouble;
-import java.util.Set;
+import java.util.*;
 
 public final class AuctionScanner {
     private static final int SCAN_INTERVAL_TICKS = 10;
     private static final Set<String> SEEN = new HashSet<>();
-    private static int ticks = 0;
-    private static int lastScreenId = 0;
+    private static int ticks = 0, lastScreenId = 0;
 
-    public static void register() {
-        ClientTickEvents.END_CLIENT_TICK.register(AuctionScanner::onClientTick);
-    }
+    public static void register() { ClientTickEvents.END_CLIENT_TICK.register(AuctionScanner::onClientTick); }
 
     private static void onClientTick(Minecraft mc) {
         ShulkerGuardConfig cfg = ShulkerGuardConfig.get();
         if (!cfg.enablePriceRadar || !cfg.autoLearnPrices) return;
         PriceDatabase.saveIfDirty(false);
-
         if (mc.player == null || !(mc.screen instanceof AbstractContainerScreen<?> screen)) {
             if (lastScreenId != 0) { lastScreenId = 0; SEEN.clear(); PriceDatabase.saveIfDirty(true); }
             return;
         }
         if ((++ticks % SCAN_INTERVAL_TICKS) != 0) return;
-        if (!AuctionLoreParser.isAuctionScreenTitle(screen.getTitle())) return;
-
+        boolean isAh = AuctionLoreParser.isAuctionScreenTitle(screen.getTitle());
+        boolean isShop = !isAh && AuctionLoreParser.isShopScreenTitle(screen.getTitle());
+        if (!isAh && !isShop) return;
         int id = System.identityHashCode(screen);
         if (id != lastScreenId) { lastScreenId = id; SEEN.clear(); }
-
         String serverKey = PriceDatabase.currentServerKey();
         for (Slot slot : screen.getMenu().slots) {
             if (slot.container == mc.player.getInventory()) continue;
             ItemStack stack = slot.getItem();
             if (stack.isEmpty()) continue;
-            OptionalDouble p = AuctionLoreParser.parsePrice(stack);
+            if (isShop) {
+                var sp = AuctionLoreParser.parseShopPrices(stack);
+                if (sp.isPresent()) {
+                    var v = sp.get();
+                    String fp = "SHOP|" + serverKey + "|" + slot.index + "|" + PriceDatabase.buildBaseShopKey(stack) + "|" + Math.round(v.buyPrice()) + "|" + Math.round(v.sellPrice());
+                    if (SEEN.add(fp)) PriceDatabase.recordShopPrices(stack, v.buyPrice(), v.sellPrice());
+                }
+                continue;
+            }
+            var p = AuctionLoreParser.parsePrice(stack);
             if (p.isEmpty()) continue;
-            String fp = serverKey + "|" + slot.index + "|" + PriceDatabase.buildItemKey(stack) + "|" + stack.getCount() + "|" + Math.round(p.getAsDouble());
+            String fp = "AH|" + serverKey + "|" + slot.index + "|" + PriceDatabase.buildItemKey(stack) + "|" + stack.getCount() + "|" + Math.round(p.getAsDouble());
             if (SEEN.add(fp)) PriceDatabase.recordObservation(stack, p.getAsDouble());
         }
     }

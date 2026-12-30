@@ -8,11 +8,12 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 
 /**
- * Passively learns auction house prices while the player browses /ah normally.
+ * Passively learns BOTH /ah prices and official /shop buy/sell prices while the player browses normally.
  * Sends ZERO commands or extra packets to the server.
  */
 public final class AuctionScanner {
@@ -35,7 +36,6 @@ public final class AuctionScanner {
             return;
         }
 
-        // Flush dirty database changes periodically so data survives crashes/disconnects
         PriceDatabase.saveIfDirty(false);
 
         if (mc.player == null || !(mc.screen instanceof AbstractContainerScreen<?> containerScreen)) {
@@ -52,7 +52,9 @@ public final class AuctionScanner {
             return;
         }
 
-        if (!AuctionLoreParser.isAuctionScreenTitle(containerScreen.getTitle())) {
+        boolean isAh = AuctionLoreParser.isAuctionScreenTitle(containerScreen.getTitle());
+        boolean isShop = !isAh && AuctionLoreParser.isShopScreenTitle(containerScreen.getTitle());
+        if (!isAh && !isShop) {
             return;
         }
 
@@ -64,28 +66,34 @@ public final class AuctionScanner {
 
         String serverKey = PriceDatabase.currentServerKey();
         for (Slot slot : containerScreen.getMenu().slots) {
-            // Skip player's own bottom inventory slots
-            if (slot.container == mc.player.getInventory()) {
-                continue;
-            }
+            if (slot.container == mc.player.getInventory()) continue;
 
             ItemStack stack = slot.getItem();
-            if (stack.isEmpty()) {
+            if (stack.isEmpty()) continue;
+
+            if (isShop) {
+                Optional<AuctionLoreParser.ShopPrices> shopOpt = AuctionLoreParser.parseShopPrices(stack);
+                if (shopOpt.isPresent()) {
+                    AuctionLoreParser.ShopPrices sp = shopOpt.get();
+                    String fp = "SHOP|" + serverKey + "|" + slot.index + "|"
+                            + PriceDatabase.buildBaseShopKey(stack) + "|"
+                            + Math.round(sp.buyPrice()) + "|" + Math.round(sp.sellPrice());
+                    if (SEEN_LISTING_FINGERPRINTS.add(fp)) {
+                        PriceDatabase.recordShopPrices(stack, sp.buyPrice(), sp.sellPrice());
+                    }
+                }
                 continue;
             }
 
             OptionalDouble priceOpt = AuctionLoreParser.parsePrice(stack);
-            if (priceOpt.isEmpty()) {
-                continue;
-            }
+            if (priceOpt.isEmpty()) continue;
 
             double price = priceOpt.getAsDouble();
-            String fingerprint = serverKey + "|" + slot.index + "|"
+            String fingerprint = "AH|" + serverKey + "|" + slot.index + "|"
                     + PriceDatabase.buildItemKey(stack) + "|"
                     + stack.getCount() + "|"
                     + Math.round(price);
 
-            // Prevent counting the exact same listing repeatedly while hovering on one page
             if (SEEN_LISTING_FINGERPRINTS.add(fingerprint)) {
                 PriceDatabase.recordObservation(stack, price);
             }

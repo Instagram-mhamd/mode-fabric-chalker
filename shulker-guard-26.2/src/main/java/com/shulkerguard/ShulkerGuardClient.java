@@ -162,6 +162,19 @@ public class ShulkerGuardClient implements ClientModInitializer {
         String verdictText;
         ChatFormatting verdictColor;
         switch (eval.rating()) {
+            case PROFIT_FLIP -> {
+                double profit = eval.shopSellTotal() - eval.listedPrice();
+                verdictText = ar
+                        ? "ربح مضمون من البيع للشوب! (+" + AuctionLoreParser.formatCompact(profit) + ")"
+                        : "GUARANTEED SHOP PROFIT! (+" + AuctionLoreParser.formatCompact(profit) + ")";
+                verdictColor = ChatFormatting.GREEN;
+            }
+            case WORSE_THAN_SHOP -> {
+                verdictText = ar
+                        ? "أغلى من الشوب! اشترِ من /shop بـ " + AuctionLoreParser.formatCompact(eval.shopBuyTotal())
+                        : "WORSE THAN SHOP! Buy in /shop for " + AuctionLoreParser.formatCompact(eval.shopBuyTotal());
+                verdictColor = ChatFormatting.RED;
+            }
             case STEAL_DEAL -> {
                 verdictText = ar ? "صفقة لقطة!" : "STEAL DEAL!";
                 verdictColor = ChatFormatting.GREEN;
@@ -183,12 +196,31 @@ public class ShulkerGuardClient implements ClientModInitializer {
             }
         }
 
-        String mainLine = ar
-                ? "تحليل السعر: " + verdictText + " (" + diffText + " · متوسط السيرفر " + medianText + ")"
-                : "Price Check: " + verdictText + " (" + diffText + " · avg " + medianText + ")";
+        String mainLine;
+        if (eval.rating() == PriceDatabase.DealRating.PROFIT_FLIP
+                || eval.rating() == PriceDatabase.DealRating.WORSE_THAN_SHOP) {
+            mainLine = (ar ? "مقارنة /shop: " : "/shop Check: ") + verdictText;
+        } else {
+            mainLine = ar
+                    ? "تحليل السعر: " + verdictText + " (" + diffText + " · متوسط السيرفر " + medianText + ")"
+                    : "Price Check: " + verdictText + " (" + diffText + " · avg " + medianText + ")";
+        }
         lines.add(Component.literal(mainLine).withStyle(verdictColor, ChatFormatting.BOLD));
 
-        if (config.showDailyTrend) {
+        if (eval.shopBuyTotal() > 0 || eval.shopSellTotal() > 0) {
+            String shopInfo = ar
+                    ? "أسعار /shop المحفوظة: شراء "
+                    + (eval.shopBuyTotal() > 0 ? AuctionLoreParser.formatCompact(eval.shopBuyTotal()) : "—")
+                    + " · بيع "
+                    + (eval.shopSellTotal() > 0 ? AuctionLoreParser.formatCompact(eval.shopSellTotal()) : "—")
+                    : "Saved /shop: Buy "
+                    + (eval.shopBuyTotal() > 0 ? AuctionLoreParser.formatCompact(eval.shopBuyTotal()) : "—")
+                    + " · Sell "
+                    + (eval.shopSellTotal() > 0 ? AuctionLoreParser.formatCompact(eval.shopSellTotal()) : "—");
+            lines.add(Component.literal(shopInfo).withStyle(ChatFormatting.AQUA));
+        }
+
+        if (config.showDailyTrend && eval.totalSamples() > 0) {
             String trendPart = "";
             if (eval.dailyTrendPercent() != null) {
                 double t = eval.dailyTrendPercent();

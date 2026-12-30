@@ -30,6 +30,8 @@ interface SimulatedShulker {
   baseSamples: number;
   baseDays: number;
   dailyTrendPct: number;
+  shopBuy?: number;
+  shopSell?: number;
   colorHex: string;
   colorName: string;
   mode: 'ah' | 'world';
@@ -62,7 +64,7 @@ const SIMULATED_SHULKERS: SimulatedShulker[] = [
   },
   {
     id: 'steal-gems',
-    label: 'صندوق دايموند وبيكون',
+    label: '64× دايموند (أرخص من /shop)',
     seller: 'NaderStore',
     priceNum: 2_300_000,
     price: '2,300,000',
@@ -70,6 +72,8 @@ const SIMULATED_SHULKERS: SimulatedShulker[] = [
     baseSamples: 19,
     baseDays: 5,
     dailyTrendPct: -9,
+    shopBuy: 4_000_000,
+    shopSell: 2_800_000,
     colorHex: '#3B82F6',
     colorName: 'أزرق',
     mode: 'ah',
@@ -87,7 +91,7 @@ const SIMULATED_SHULKERS: SimulatedShulker[] = [
   },
   {
     id: 'overpriced-ultra',
-    label: 'كيت نذرايت أصلي مع إيليترا',
+    label: 'كيت نذرايت أصلي (أغلى من /shop)',
     seller: 'OmarCraft',
     priceNum: 9_400_000,
     price: '9,400,000',
@@ -95,6 +99,8 @@ const SIMULATED_SHULKERS: SimulatedShulker[] = [
     baseSamples: 31,
     baseDays: 8,
     dailyTrendPct: 7,
+    shopBuy: 7_500_000,
+    shopSell: 4_200_000,
     colorHex: '#06B6D4',
     colorName: 'سماوي',
     mode: 'ah',
@@ -255,6 +261,25 @@ export const AuctionSimulator: React.FC<AuctionSimulatorProps> = ({ config }) =>
 
   const rating = useMemo(() => {
     if (activeShulker.mode !== 'ah' || !config.enablePriceRadar || isScam) return null;
+    if (activeShulker.shopSell && activeShulker.priceNum < activeShulker.shopSell) {
+      const profit = activeShulker.shopSell - activeShulker.priceNum;
+      return {
+        label: config.useArabicAlerts
+          ? `ربح مضمون من البيع للشوب! (+${formatCompactPrice(profit)})`
+          : `GUARANTEED SHOP PROFIT! (+${formatCompactPrice(profit)})`,
+        colorClass: 'text-emerald-300',
+        bgClass: 'bg-emerald-500/15 border-emerald-500/40',
+      };
+    }
+    if (activeShulker.shopBuy && activeShulker.priceNum > activeShulker.shopBuy) {
+      return {
+        label: config.useArabicAlerts
+          ? `أغلى من الشوب! اشترِ من /shop بـ ${formatCompactPrice(activeShulker.shopBuy)}`
+          : `WORSE THAN SHOP! Buy in /shop for ${formatCompactPrice(activeShulker.shopBuy)}`,
+        colorClass: 'text-red-300',
+        bgClass: 'bg-red-500/15 border-red-500/40',
+      };
+    }
     if (isLearning) {
       return {
         label: config.useArabicAlerts
@@ -527,6 +552,13 @@ export const AuctionSimulator: React.FC<AuctionSimulatorProps> = ({ config }) =>
               {rating && (
                 <div className={`my-2 px-2.5 py-2 rounded border text-xs ${rating.bgClass}`}>
                   <div className={`font-semibold ${rating.colorClass}`}>{rating.label}</div>
+                  {(activeShulker.shopBuy || activeShulker.shopSell) && (
+                    <div className="text-[11px] text-cyan-200/90 mt-1 tabular-nums">
+                      {config.useArabicAlerts
+                        ? `أسعار /shop المحفوظة: شراء ${activeShulker.shopBuy ? formatCompactPrice(activeShulker.shopBuy) : '—'} · بيع ${activeShulker.shopSell ? formatCompactPrice(activeShulker.shopSell) : '—'}`
+                        : `Saved /shop: Buy ${activeShulker.shopBuy ? formatCompactPrice(activeShulker.shopBuy) : '—'} · Sell ${activeShulker.shopSell ? formatCompactPrice(activeShulker.shopSell) : '—'}`}
+                    </div>
+                  )}
                   {config.showDailyTrend && !isLearning && (
                     <div className="text-[11px] text-slate-300/90 mt-1 tabular-nums">
                       {config.useArabicAlerts
