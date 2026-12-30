@@ -8,6 +8,10 @@ export interface ModConfig {
   hideVanillaSummaryLines: boolean;
   tintBorderByShulkerColor: boolean;
   useArabicAlerts: boolean;
+  enablePriceRadar: boolean;
+  autoLearnPrices: boolean;
+  showDailyTrend: boolean;
+  minSamplesBeforeRating: number;
 }
 
 export const DEFAULT_MOD_CONFIG: ModConfig = {
@@ -18,6 +22,10 @@ export const DEFAULT_MOD_CONFIG: ModConfig = {
   hideVanillaSummaryLines: false,
   tintBorderByShulkerColor: true,
   useArabicAlerts: true,
+  enablePriceRadar: true,
+  autoLearnPrices: true,
+  showDailyTrend: true,
+  minSamplesBeforeRating: 3,
 };
 
 export interface ModProjectFile {
@@ -157,7 +165,7 @@ loom_version=1.17
 fabric_api_version=0.152.2+26.2
 
 # Mod Metadata
-mod_version=1.0.0
+mod_version=1.1.0
 maven_group=com.shulkerguard
 archives_base_name=shulker-guard`,
     },
@@ -248,6 +256,9 @@ zipStorePath=wrapper/dists`,
 import com.shulkerguard.config.ShulkerGuardConfig;
 import com.shulkerguard.data.ShulkerInspection;
 import com.shulkerguard.hud.HeldShulkerHud;
+import com.shulkerguard.market.AuctionLoreParser;
+import com.shulkerguard.market.AuctionScanner;
+import com.shulkerguard.market.PriceDatabase;
 import com.shulkerguard.tooltip.ShulkerClientTooltipComponent;
 import com.shulkerguard.tooltip.ShulkerTooltipData;
 import net.fabricmc.api.ClientModInitializer;
@@ -259,6 +270,10 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.List;
+import java.util.Locale;
+import java.util.OptionalDouble;
+
 public class ShulkerGuardClient implements ClientModInitializer {
     public static final String MOD_ID = "shulkerguard";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
@@ -266,8 +281,8 @@ public class ShulkerGuardClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ShulkerGuardConfig.load();
+        PriceDatabase.load();
 
-        // Register custom 9x3 grid renderer inside item tooltips
         ClientTooltipComponentCallback.EVENT.register(data -> {
             if (data instanceof ShulkerTooltipData shulkerData) {
                 return new ShulkerClientTooltipComponent(shulkerData);
@@ -275,83 +290,146 @@ public class ShulkerGuardClient implements ClientModInitializer {
             return null;
         });
 
-        // Add scam alerts and real content counts to every shulker tooltip (AH + inventories)
         ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> {
-            if (!ShulkerInspection.isShulkerBox(stack)) {
-                return;
-            }
-
             ShulkerGuardConfig config = ShulkerGuardConfig.get();
-            ShulkerInspection.InspectionResult result = ShulkerInspection.inspect(stack);
-
-            if (config.hideVanillaSummaryLines && config.enableTooltipGrid) {
-                lines.removeIf(line -> {
-                    if (line.getContents() instanceof TranslatableContents tc) {
-                        String key = tc.getKey();
-                        return key.startsWith("container.shulkerBox.")
-                                || key.equals("item.container.item_count")
-                                || key.equals("item.container.more_items");
-                    }
-                    return false;
-                });
-            }
-
             boolean ar = config.useArabicAlerts;
 
-            if (!result.hasContainerComponent()) {
-                if (config.showEmptyNotice) {
-                    String msg = ar
-                            ? "السيرفر لم يُرسل بيانات محتوى هذا الشالكر"
-                            : "Server did not send container contents";
-                    lines.add(Component.literal(msg).withStyle(ChatFormatting.DARK_GRAY));
-                }
-                return;
+            if (ShulkerInspection.isShulkerBox(stack)) {
+                appendShulkerInfo(stack, lines, config, ar);
             }
-
-            if (config.enableScamAlerts && result.isSuspicious()) {
-                switch (result.scamStatus()) {
-                    case JUNK_ONLY -> {
-                        String msg = ar
-                                ? "⚠ تحذير احتيال! الشالكر يحتوي على خردة فقط: " + result.summaryText()
-                                : "⚠ SCAM WARNING! Contains junk only: " + result.summaryText();
-                        lines.add(Component.literal(msg).withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
-                    }
-                    case EMPTY -> {
-                        String msg = ar
-                                ? "⚠ تنبيه احتيال! الاسم مغري لكن الشالكر فارغ تماماً!"
-                                : "⚠ WARNING! Label claims value but shulker is EMPTY!";
-                        lines.add(Component.literal(msg).withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
-                    }
-                    case LOW_VALUE_MISMATCH -> {
-                        String msg = ar
-                                ? "⚠ مشبوه! بالداخل " + result.totalItemCount() + " عنصر فقط: " + result.summaryText()
-                                : "⚠ SUSPICIOUS! Only " + result.totalItemCount() + " item(s): " + result.summaryText();
-                        lines.add(Component.literal(msg).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
-                    }
-                    default -> {
-                    }
-                }
-            }
-
-            if (result.filledSlots() == 0) {
-                if (config.showEmptyNotice && !result.isSuspicious()) {
-                    String msg = ar ? "شالكر فارغ (0/27)" : "Empty shulker box (0/27)";
-                    lines.add(Component.literal(msg).withStyle(ChatFormatting.GRAY));
-                }
-            } else {
-                String msg = ar
-                        ? "المحتوى الفعلي: " + result.filledSlots() + "/27 خانة"
-                        + (result.summaryText().isEmpty() ? "" : " · " + result.summaryText())
-                        : "Contents: " + result.filledSlots() + "/27 slots"
-                        + (result.summaryText().isEmpty() ? "" : " · " + result.summaryText());
-                lines.add(Component.literal(msg).withStyle(ChatFormatting.AQUA));
+            if (config.enablePriceRadar) {
+                appendPriceRadarInfo(stack, lines, config, ar);
             }
         });
 
-        // Register held-shulker HUD for live preview outside Auction House without opening
+        AuctionScanner.register();
         HeldShulkerHud.register();
 
-        LOGGER.info("Shulker Guard initialized for Minecraft 26.2");
+        LOGGER.info("Shulker Guard v1.1.0 initialized for Minecraft 26.2");
+    }
+
+    private static void appendShulkerInfo(
+            net.minecraft.world.item.ItemStack stack,
+            List<Component> lines,
+            ShulkerGuardConfig config,
+            boolean ar
+    ) {
+        ShulkerInspection.InspectionResult result = ShulkerInspection.inspect(stack);
+
+        if (config.hideVanillaSummaryLines && config.enableTooltipGrid) {
+            lines.removeIf(line -> {
+                if (line.getContents() instanceof TranslatableContents tc) {
+                    String key = tc.getKey();
+                    return key.startsWith("container.shulkerBox.")
+                            || key.equals("item.container.item_count")
+                            || key.equals("item.container.more_items");
+                }
+                return false;
+            });
+        }
+
+        if (!result.hasContainerComponent()) {
+            if (config.showEmptyNotice) {
+                String msg = ar
+                        ? "السيرفر لم يُرسل بيانات محتوى هذا الشالكر"
+                        : "Server did not send container contents";
+                lines.add(Component.literal(msg).withStyle(ChatFormatting.DARK_GRAY));
+            }
+            return;
+        }
+
+        if (config.enableScamAlerts && result.isSuspicious()) {
+            switch (result.scamStatus()) {
+                case JUNK_ONLY -> {
+                    String msg = ar
+                            ? "⚠ تحذير احتيال! الشالكر يحتوي على خردة فقط: " + result.summaryText()
+                            : "⚠ SCAM WARNING! Contains junk only: " + result.summaryText();
+                    lines.add(Component.literal(msg).withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+                }
+                case EMPTY -> {
+                    String msg = ar
+                            ? "⚠ تنبيه احتيال! الاسم مغري لكن الشالكر فارغ تماماً!"
+                            : "⚠ WARNING! Label claims value but shulker is EMPTY!";
+                    lines.add(Component.literal(msg).withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+                }
+                case LOW_VALUE_MISMATCH -> {
+                    String msg = ar
+                            ? "⚠ مشبوه! بالداخل " + result.totalItemCount() + " عنصر فقط: " + result.summaryText()
+                            : "⚠ SUSPICIOUS! Only " + result.totalItemCount() + " item(s): " + result.summaryText();
+                    lines.add(Component.literal(msg).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+                }
+                default -> {
+                }
+            }
+        }
+
+        if (result.filledSlots() == 0) {
+            if (config.showEmptyNotice && !result.isSuspicious()) {
+                String msg = ar ? "شالكر فارغ (0/27)" : "Empty shulker box (0/27)";
+                lines.add(Component.literal(msg).withStyle(ChatFormatting.GRAY));
+            }
+        } else {
+            String msg = ar
+                    ? "المحتوى الفعلي: " + result.filledSlots() + "/27 خانة"
+                    + (result.summaryText().isEmpty() ? "" : " · " + result.summaryText())
+                    : "Contents: " + result.filledSlots() + "/27 slots"
+                    + (result.summaryText().isEmpty() ? "" : " · " + result.summaryText());
+            lines.add(Component.literal(msg).withStyle(ChatFormatting.AQUA));
+        }
+    }
+
+    private static void appendPriceRadarInfo(
+            net.minecraft.world.item.ItemStack stack,
+            List<Component> lines,
+            ShulkerGuardConfig config,
+            boolean ar
+    ) {
+        OptionalDouble priceOpt = AuctionLoreParser.parsePrice(stack);
+        if (priceOpt.isEmpty()) return;
+
+        PriceDatabase.PriceEvaluation eval = PriceDatabase.evaluate(stack, priceOpt.getAsDouble());
+        if (eval == null) return;
+
+        if (eval.rating() == PriceDatabase.DealRating.LEARNING) {
+            String msg = ar
+                    ? "رادار الأسعار: جارٍ التعلّم (" + eval.totalSamples() + "/" + config.minSamplesBeforeRating + " عروض)"
+                    : "Price Radar: Learning (" + eval.totalSamples() + "/" + config.minSamplesBeforeRating + " seen)";
+            lines.add(Component.literal(msg).withStyle(ChatFormatting.DARK_AQUA));
+            return;
+        }
+
+        String medianText = AuctionLoreParser.formatCompact(eval.medianPrice());
+        String diffText = String.format(Locale.ROOT, "%+.0f%%", eval.diffPercent());
+
+        String verdictText;
+        ChatFormatting verdictColor;
+        switch (eval.rating()) {
+            case STEAL_DEAL -> { verdictText = ar ? "صفقة لقطة!" : "STEAL DEAL!"; verdictColor = ChatFormatting.GREEN; }
+            case GOOD_DEAL -> { verdictText = ar ? "سعر ممتاز" : "Good Deal"; verdictColor = ChatFormatting.DARK_GREEN; }
+            case FAIR -> { verdictText = ar ? "سعر طبيعي" : "Fair Price"; verdictColor = ChatFormatting.YELLOW; }
+            case OVERPRICED -> { verdictText = ar ? "أغلى من الطبيعي" : "Overpriced"; verdictColor = ChatFormatting.RED; }
+            default -> { return; }
+        }
+
+        String mainLine = ar
+                ? "تحليل السعر: " + verdictText + " (" + diffText + " · متوسط السيرفر " + medianText + ")"
+                : "Price Check: " + verdictText + " (" + diffText + " · avg " + medianText + ")";
+        lines.add(Component.literal(mainLine).withStyle(verdictColor, ChatFormatting.BOLD));
+
+        if (config.showDailyTrend) {
+            String trendPart = "";
+            if (eval.dailyTrendPercent() != null) {
+                double t = eval.dailyTrendPercent();
+                String arrow = t > 1.0 ? "↑" : (t < -1.0 ? "↓" : "→");
+                trendPart = ar
+                        ? " · اتجاه اليوم: " + arrow + String.format(Locale.ROOT, " %+.0f%%", t)
+                        : " · Daily trend: " + arrow + String.format(Locale.ROOT, " %+.0f%%", t);
+            }
+            String meta = ar
+                    ? "تم تعلّم " + eval.totalSamples() + " عرض خلال " + eval.daysTracked() + " يوم" + trendPart
+                    : "Learned from " + eval.totalSamples() + " listings over " + eval.daysTracked() + " day(s)" + trendPart;
+            lines.add(Component.literal(meta).withStyle(ChatFormatting.GRAY));
+        }
     }
 }`,
     },
@@ -805,6 +883,10 @@ public final class ShulkerGuardConfig {
     public boolean hideVanillaSummaryLines = ${config.hideVanillaSummaryLines};
     public boolean tintBorderByShulkerColor = ${config.tintBorderByShulkerColor};
     public boolean useArabicAlerts = ${config.useArabicAlerts};
+    public boolean enablePriceRadar = ${config.enablePriceRadar};
+    public boolean autoLearnPrices = ${config.autoLearnPrices};
+    public boolean showDailyTrend = ${config.showDailyTrend};
+    public int minSamplesBeforeRating = ${config.minSamplesBeforeRating};
 
     private static ShulkerGuardConfig instance = new ShulkerGuardConfig();
 
@@ -835,6 +917,270 @@ public final class ShulkerGuardConfig {
             }
         } catch (IOException e) {
             ShulkerGuardClient.LOGGER.warn("Failed to save shulkerguard.json", e);
+        }
+    }
+}`,
+    },
+    {
+      path: 'src/main/java/com/shulkerguard/market/AuctionLoreParser.java',
+      language: 'java',
+      description: 'قراءة وتحليل الأسعار العربية والإنجليزية من وصف العروض داخل /ah',
+      content: `package com.shulkerguard.market;
+
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemLore;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.OptionalDouble;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public final class AuctionLoreParser {
+    private static final List<String> AUCTION_TITLE_KEYWORDS = List.of(
+            "auction", "ah", "market", "bidding", "bin",
+            "مزاد", "المزاد", "سوق", "السوق", "عروض"
+    );
+    private static final Pattern COLOR_CODE_PATTERN = Pattern.compile("§[0-9a-fk-orx]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LABELED_PRICE_PATTERN = Pattern.compile(
+            "(?:price|cost|buy\\\\s*(?:it\\\\s*)?now|bin|bid|starting\\\\s*bid|total|السعر|سعر|التكلفة|شراء|مزايدة)\\\\s*[:：\\\\-]?\\\\s*(?:\\\\$|€|£|usd)?\\\\s*([0-9][0-9.,\\\\s]*)\\\\s*([kmbKMB])?",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
+    private static final Pattern CURRENCY_PATTERN = Pattern.compile(
+            "(?:\\\\$\\\\s*([0-9][0-9.,]*)\\\\s*([kmbKMB])?)|(?:([0-9][0-9.,]*)\\\\s*([kmbKMB])?\\\\s*(?:coins?|coin|عملة|عملات|دولار))",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
+
+    public static boolean isAuctionScreenTitle(Component title) {
+        if (title == null) return false;
+        String normalized = stripFormatting(title.getString()).toLowerCase(Locale.ROOT);
+        return AUCTION_TITLE_KEYWORDS.stream().anyMatch(normalized::contains);
+    }
+
+    public static OptionalDouble parsePrice(ItemStack stack) {
+        ItemLore lore = stack.get(DataComponents.LORE);
+        if (lore == null) return OptionalDouble.empty();
+        for (Component c : lore.lines()) {
+            Matcher m = LABELED_PRICE_PATTERN.matcher(stripFormatting(c.getString()).trim());
+            if (m.find()) {
+                double v = parseNum(m.group(1), m.group(2));
+                if (v > 0) return OptionalDouble.of(v);
+            }
+        }
+        for (Component c : lore.lines()) {
+            String line = stripFormatting(c.getString()).trim();
+            if (line.toLowerCase(Locale.ROOT).contains("page") || line.contains("صفحة")) continue;
+            Matcher m = CURRENCY_PATTERN.matcher(line);
+            if (m.find()) {
+                double v = parseNum(m.group(1) != null ? m.group(1) : m.group(3), m.group(2) != null ? m.group(2) : m.group(4));
+                if (v > 0) return OptionalDouble.of(v);
+            }
+        }
+        return OptionalDouble.empty();
+    }
+
+    private static double parseNum(String raw, String suffix) {
+        if (raw == null || raw.isBlank()) return -1;
+        try {
+            double v = Double.parseDouble(raw.replace(" ", "").replace(",", ""));
+            if (suffix != null) {
+                switch (suffix.toLowerCase(Locale.ROOT)) {
+                    case "k" -> v *= 1_000.0;
+                    case "m" -> v *= 1_000_000.0;
+                    case "b" -> v *= 1_000_000_000.0;
+                }
+            }
+            return (Double.isFinite(v) && v > 0 && v <= 1e15) ? v : -1;
+        } catch (NumberFormatException e) { return -1; }
+    }
+
+    public static String stripFormatting(String input) {
+        return input == null ? "" : COLOR_CODE_PATTERN.matcher(input).replaceAll("");
+    }
+
+    public static String formatCompact(double value) {
+        if (value >= 1e9) return String.format(Locale.ROOT, "$%.2fB", value / 1e9);
+        if (value >= 1e6) return String.format(Locale.ROOT, "$%.2fM", value / 1e6);
+        if (value >= 1e3) return String.format(Locale.ROOT, "$%.1fK", value / 1e3);
+        return String.format(Locale.ROOT, "$%.0f", value);
+    }
+}`,
+    },
+    {
+      path: 'src/main/java/com/shulkerguard/market/PriceDatabase.java',
+      language: 'java',
+      description: 'قاعدة بيانات أسعار لكل سيرفر مع سجل يومي وحساب الوسيط والاتجاه',
+      content: `package com.shulkerguard.market;
+
+// Full implementation included in /shulker-guard-26.2/src/main/java/com/shulkerguard/market/PriceDatabase.java
+// Stores per-server JSON history in config/shulkerguard_prices.json (up to 30 days & 120 recent prices per item).
+// Uses outlier-resistant median to detect STEAL_DEAL / GOOD_DEAL / FAIR / OVERPRICED and daily trends.
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.shulkerguard.ShulkerGuardClient;
+import com.shulkerguard.config.ShulkerGuardConfig;
+import com.shulkerguard.data.ShulkerInspection;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.ItemStack;
+import java.io.*;
+import java.nio.file.*;
+import java.time.LocalDate;
+import java.util.*;
+
+public final class PriceDatabase {
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Path DB_PATH = FabricLoader.getInstance().getConfigDir().resolve("shulkerguard_prices.json");
+    public enum DealRating { LEARNING, STEAL_DEAL, GOOD_DEAL, FAIR, OVERPRICED }
+    public static final class DailyStat {
+        public double min, max, sum; public int count;
+        public DailyStat() {}
+        public DailyStat(double p) { min = max = sum = p; count = 1; }
+        public void record(double p) { min = Math.min(min, p); max = Math.max(max, p); sum += p; count++; }
+        public double average() { return count == 0 ? 0 : sum / count; }
+    }
+    public static final class ItemPriceRecord {
+        public String displayName = "";
+        public int totalSamples = 0;
+        public long lastSeenMs = 0L;
+        public List<Double> recentPrices = new ArrayList<>();
+        public Map<String, DailyStat> dailyHistory = new LinkedHashMap<>();
+        public void addObservation(double unitPrice, String label, String dayKey) {
+            if (label != null && !label.isBlank()) displayName = label;
+            totalSamples++; lastSeenMs = System.currentTimeMillis();
+            recentPrices.add(unitPrice);
+            while (recentPrices.size() > 120) recentPrices.remove(0);
+            DailyStat today = dailyHistory.get(dayKey);
+            if (today == null) { dailyHistory.put(dayKey, new DailyStat(unitPrice)); while (dailyHistory.size() > 30) dailyHistory.remove(dailyHistory.keySet().iterator().next()); }
+            else today.record(unitPrice);
+        }
+        public double computeMedian() {
+            if (recentPrices.isEmpty()) return 0;
+            List<Double> s = new ArrayList<>(recentPrices); Collections.sort(s);
+            int m = s.size() / 2;
+            return s.size() % 2 == 0 ? (s.get(m - 1) + s.get(m)) / 2.0 : s.get(m);
+        }
+        public Double computeDailyTrendPercent() {
+            if (dailyHistory.size() < 2) return null;
+            List<DailyStat> stats = new ArrayList<>(dailyHistory.values());
+            double prev = stats.get(stats.size() - 2).average();
+            return prev <= 0 ? null : ((stats.get(stats.size() - 1).average() - prev) / prev) * 100.0;
+        }
+    }
+    public record PriceEvaluation(double listedPrice, double medianPrice, double diffPercent, int totalSamples, int daysTracked, Double dailyTrendPercent, DealRating rating) {}
+    private static final class DatabaseRoot { public Map<String, Map<String, ItemPriceRecord>> servers = new HashMap<>(); }
+    private static DatabaseRoot root = new DatabaseRoot();
+    private static boolean dirty = false;
+    private static long lastSaveMs = 0L;
+    public static void load() {
+        if (!Files.exists(DB_PATH)) { root = new DatabaseRoot(); return; }
+        try (Reader r = Files.newBufferedReader(DB_PATH)) {
+            DatabaseRoot loaded = GSON.fromJson(r, DatabaseRoot.class);
+            root = (loaded != null && loaded.servers != null) ? loaded : new DatabaseRoot();
+        } catch (IOException | RuntimeException e) { ShulkerGuardClient.LOGGER.warn("Failed to read price DB", e); root = new DatabaseRoot(); }
+    }
+    public static void saveIfDirty(boolean force) {
+        if (!dirty) return;
+        long now = System.currentTimeMillis();
+        if (!force && (now - lastSaveMs) < 10_000L) return;
+        try {
+            Files.createDirectories(DB_PATH.getParent());
+            try (Writer w = Files.newBufferedWriter(DB_PATH)) { GSON.toJson(root, w); }
+            dirty = false; lastSaveMs = now;
+        } catch (IOException e) { ShulkerGuardClient.LOGGER.warn("Failed to save price DB", e); }
+    }
+    public static String currentServerKey() {
+        Minecraft mc = Minecraft.getInstance();
+        return (mc.getCurrentServer() != null && mc.getCurrentServer().ip != null) ? mc.getCurrentServer().ip.toLowerCase(Locale.ROOT) : "singleplayer";
+    }
+    public static String buildItemKey(ItemStack stack) {
+        String baseId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        if (ShulkerInspection.isShulkerBox(stack)) {
+            var info = ShulkerInspection.inspect(stack);
+            if (!info.hasContainerComponent() || info.filledSlots() == 0) return "shulker:empty";
+            if (info.isSuspicious()) return "shulker:suspicious:" + info.filledSlots();
+            String label = AuctionLoreParser.stripFormatting(stack.getHoverName().getString()).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9\\\\u0600-\\\\u06FF]+", "_").replaceAll("^_+|_+$", "");
+            return "shulker:" + (label.isEmpty() ? "filled_" + info.filledSlots() : label);
+        }
+        return baseId + (stack.getCount() > 1 ? ":unit" : ":single");
+    }
+    public static void recordObservation(ItemStack stack, double totalPrice) {
+        if (stack.isEmpty() || totalPrice <= 0) return;
+        if (ShulkerInspection.isShulkerBox(stack) && ShulkerInspection.inspect(stack).isSuspicious()) return;
+        double unit = ShulkerInspection.isShulkerBox(stack) ? totalPrice : totalPrice / Math.max(1, stack.getCount());
+        root.servers.computeIfAbsent(currentServerKey(), k -> new HashMap<>())
+                .computeIfAbsent(buildItemKey(stack), k -> new ItemPriceRecord())
+                .addObservation(unit, AuctionLoreParser.stripFormatting(stack.getHoverName().getString()), LocalDate.now().toString());
+        dirty = true;
+    }
+    public static PriceEvaluation evaluate(ItemStack stack, double listedTotalPrice) {
+        if (stack.isEmpty() || listedTotalPrice <= 0) return null;
+        var map = root.servers.get(currentServerKey());
+        var rec = map == null ? null : map.get(buildItemKey(stack));
+        int min = Math.max(2, ShulkerGuardConfig.get().minSamplesBeforeRating);
+        if (rec == null || rec.totalSamples < min) return new PriceEvaluation(listedTotalPrice, 0, 0, rec == null ? 0 : rec.totalSamples, rec == null ? 0 : rec.dailyHistory.size(), null, DealRating.LEARNING);
+        double unit = ShulkerInspection.isShulkerBox(stack) ? listedTotalPrice : listedTotalPrice / Math.max(1, stack.getCount());
+        double median = rec.computeMedian();
+        if (median <= 0) return new PriceEvaluation(listedTotalPrice, 0, 0, rec.totalSamples, rec.dailyHistory.size(), null, DealRating.LEARNING);
+        double ratio = unit / median;
+        DealRating rating = ratio <= 0.75 ? DealRating.STEAL_DEAL : (ratio <= 0.88 ? DealRating.GOOD_DEAL : (ratio <= 1.15 ? DealRating.FAIR : DealRating.OVERPRICED));
+        return new PriceEvaluation(listedTotalPrice, ShulkerInspection.isShulkerBox(stack) ? median : median * Math.max(1, stack.getCount()), (ratio - 1.0) * 100.0, rec.totalSamples, rec.dailyHistory.size(), rec.computeDailyTrendPercent(), rating);
+    }
+}`,
+    },
+    {
+      path: 'src/main/java/com/shulkerguard/market/AuctionScanner.java',
+      language: 'java',
+      description: 'ماسح سلبي يتعلم الأسعار تلقائياً أثناء تصفحك /ah دون أي بوتات',
+      content: `package com.shulkerguard.market;
+
+import com.shulkerguard.config.ShulkerGuardConfig;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import java.util.HashSet;
+import java.util.OptionalDouble;
+import java.util.Set;
+
+public final class AuctionScanner {
+    private static final int SCAN_INTERVAL_TICKS = 10;
+    private static final Set<String> SEEN = new HashSet<>();
+    private static int ticks = 0;
+    private static int lastScreenId = 0;
+
+    public static void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(AuctionScanner::onClientTick);
+    }
+
+    private static void onClientTick(Minecraft mc) {
+        ShulkerGuardConfig cfg = ShulkerGuardConfig.get();
+        if (!cfg.enablePriceRadar || !cfg.autoLearnPrices) return;
+        PriceDatabase.saveIfDirty(false);
+
+        if (mc.player == null || !(mc.screen instanceof AbstractContainerScreen<?> screen)) {
+            if (lastScreenId != 0) { lastScreenId = 0; SEEN.clear(); PriceDatabase.saveIfDirty(true); }
+            return;
+        }
+        if ((++ticks % SCAN_INTERVAL_TICKS) != 0) return;
+        if (!AuctionLoreParser.isAuctionScreenTitle(screen.getTitle())) return;
+
+        int id = System.identityHashCode(screen);
+        if (id != lastScreenId) { lastScreenId = id; SEEN.clear(); }
+
+        String serverKey = PriceDatabase.currentServerKey();
+        for (Slot slot : screen.getMenu().slots) {
+            if (slot.container == mc.player.getInventory()) continue;
+            ItemStack stack = slot.getItem();
+            if (stack.isEmpty()) continue;
+            OptionalDouble p = AuctionLoreParser.parsePrice(stack);
+            if (p.isEmpty()) continue;
+            String fp = serverKey + "|" + slot.index + "|" + PriceDatabase.buildItemKey(stack) + "|" + stack.getCount() + "|" + Math.round(p.getAsDouble());
+            if (SEEN.add(fp)) PriceDatabase.recordObservation(stack, p.getAsDouble());
         }
     }
 }`,

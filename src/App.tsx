@@ -51,6 +51,21 @@ const CONFIG_TOGGLES: ConfigToggle[] = [
     title: 'لغة التحذيرات: العربية',
     description: 'عند الإيقاف تتحول رسائل التحذير والملخص داخل المود إلى الإنجليزية.',
   },
+  {
+    key: 'enablePriceRadar',
+    title: 'رادار تحليل أسعار المزاد',
+    description: 'يقيّم كل عرض مقارنةً بوسيط السيرفر (صفقة لقطة / طبيعي / مرتفع).',
+  },
+  {
+    key: 'autoLearnPrices',
+    title: 'التعلّم التلقائي أثناء تصفح /ah',
+    description: 'يقرأ ويحفظ الأسعار بصمت في الخلفية كلما فتحت أو قلّبت صفحات المزاد.',
+  },
+  {
+    key: 'showDailyTrend',
+    title: 'عرض الاتجاه اليومي وعدد العروض',
+    description: 'يظهر عدد العروض التي تعلّم منها المود ونسبة تغيّر السعر عن الأمس.',
+  },
 ];
 
 const GITHUB_STEPS = [
@@ -179,11 +194,11 @@ export default function App() {
             className="text-3xl md:text-5xl font-bold tracking-tight text-slate-50 leading-tight"
             style={{ textWrap: 'balance' }}
           >
-            اكشف محتوى أي شالكر في المزاد وخارجه قبل أن تقع ضحية غش الورقة
+            اكشف محتوى الشالكر وحلّل أسعار المزاد كل يوم تلقائياً
           </h1>
 
           <p className="text-base text-slate-400 mt-5 leading-7 max-w-2xl">
-            مود عميل جاهز لماينكرافت 26.2 يضيف معاينة شبكية 9×3 بمجرد تمرير الماوس على أي شالكر في المزاد (<span className="font-mono text-slate-200">/ah</span>) أو الصناديق، مع لوحة معاينة فورية للشالكر الممسوك باليد دون فتحه، وملف <span className="font-mono text-slate-200">GitHub Actions</span> جاهز لبناء ملف <span className="font-mono text-slate-200">.jar</span> تلقائياً.
+            إصدار <span className="font-mono text-slate-200">1.1.0</span> لماينكرافت 26.2 يجمع بين معاينة الشالكر بوكس 9×3 وكشف غش الورقة، مع <strong className="text-slate-200">رادار أسعار</strong> يتعلّم اقتصاد سيرفرك بصمت أثناء تصفحك العادي لـ <span className="font-mono text-slate-200">/ah</span> ليخبرك بالصفقات اللقطة واتجاه الأسعار اليومي.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -223,6 +238,7 @@ export default function App() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {CONFIG_TOGGLES.map((item) => {
               const enabled = config[item.key];
+              if (typeof enabled !== 'boolean') return null;
               return (
                 <button
                   key={item.key}
@@ -275,9 +291,15 @@ export default function App() {
             ))}
           </div>
 
-          <div className="mt-6 p-4 rounded-xl border border-[#232C3F] bg-[#0E121B] text-xs text-slate-400 leading-6">
-            <strong className="text-slate-200">ملاحظة مهمة حول السيرفرات:</strong>{' '}
-            يعمل المود كعميل فقط (<span className="font-mono text-slate-300">Client-Side</span>) ويقرأ البيانات التي يرسلها السيرفر فعلياً داخل مكوّن <span className="font-mono text-slate-300">DataComponents.CONTAINER</span>. إذا أخفى سيرفر معيّن محتوى الشالكر بالكامل عن اللاعبين قبل إرساله، يخبرك المود صراحةً بأن السيرفر لم يرسل البيانات حتى لا تشتري شالكراً مجهول المحتوى.
+          <div className="mt-6 p-4 rounded-xl border border-[#232C3F] bg-[#0E121B] text-xs text-slate-400 leading-6 space-y-2">
+            <p>
+              <strong className="text-slate-200">هل يجب أن تفتح المزاد بنفسك ليتعلّم؟</strong>{' '}
+              نعم — تفتح <span className="font-mono text-slate-300">/ah</span> وتصفّح الصفحات كعادتك، والمود يلتقط الأسعار بصمت في الخلفية ويحفظها محلياً لكل سيرفر في <span className="font-mono text-slate-300">config/shulkerguard_prices.json</span>. لا يرسل أي أوامر أو بوتات للسيرفر حتى لا تتعرض لأي حظر.
+            </p>
+            <p>
+              <strong className="text-slate-200">حماية البيانات من التلاعب:</strong>{' '}
+              العروض الخادعة (مثل ورقة باسم الترا) يتم تجاهلها تلقائياً عند حساب الأسعار، ويستخدم المود <strong className="text-slate-300">الوسيط (Median)</strong> حتى لا تفسد العروض الوهمية بالمليارات متوسط سعر السيرفر.
+            </p>
           </div>
         </section>
       </main>

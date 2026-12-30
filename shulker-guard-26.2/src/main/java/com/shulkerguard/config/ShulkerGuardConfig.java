@@ -24,6 +24,10 @@ public final class ShulkerGuardConfig {
     public boolean hideVanillaSummaryLines = false;
     public boolean tintBorderByShulkerColor = true;
     public boolean useArabicAlerts = true;
+    public boolean enablePriceRadar = true;
+    public boolean autoLearnPrices = true;
+    public boolean showDailyTrend = true;
+    public int minSamplesBeforeRating = 3;
 
     private static ShulkerGuardConfig instance = new ShulkerGuardConfig();
 
