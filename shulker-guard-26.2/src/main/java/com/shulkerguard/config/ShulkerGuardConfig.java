@@ -20,14 +20,15 @@ public final class ShulkerGuardConfig {
     public boolean enableTooltipGrid = true;
     public boolean enableScamAlerts = true;
     public boolean enableHeldHudPreview = true;
+    public boolean enableShulkerFinder = true;
+    public boolean enableGearInspector = true;
+    public boolean enableItemCounter = true;
+    public boolean enableSlotBadges = true;
     public boolean showEmptyNotice = true;
     public boolean hideVanillaSummaryLines = false;
     public boolean tintBorderByShulkerColor = true;
     public boolean useArabicAlerts = true;
-    public boolean enablePriceRadar = true;
-    public boolean autoLearnPrices = true;
-    public boolean showDailyTrend = true;
-    public int minSamplesBeforeRating = 3;
+    public boolean enableArabicTextFix = true;
 
     private static ShulkerGuardConfig instance = new ShulkerGuardConfig();
 

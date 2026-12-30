@@ -4,7 +4,8 @@
   "package": "com.shulkerguard.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
-    "ItemStackTooltipImageMixin"
+    "ItemStackTooltipImageMixin",
+    "AbstractContainerScreenAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

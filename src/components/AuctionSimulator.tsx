@@ -4,11 +4,11 @@ import {
   CheckCircle2,
   Eye,
   Hand,
+  Layers,
   Package,
-  RefreshCw,
+  Search,
   ShieldAlert,
-  TrendingDown,
-  TrendingUp,
+  Sparkles,
 } from 'lucide-react';
 import { ITEM_LABELS_AR, ItemSprite, McItemId, ShulkerIcon } from './ItemSprite';
 import { ModConfig } from '../data/modFiles';
@@ -18,26 +18,20 @@ interface ShulkerSlotItem {
   item: McItemId;
   count: number;
   customName?: string;
+  durabilityPct?: number;
+  enchants?: string[];
 }
 
 interface SimulatedShulker {
   id: string;
   label: string;
-  seller: string;
-  priceNum: number;
-  price: string;
-  baseMedian: number;
-  baseSamples: number;
-  baseDays: number;
-  dailyTrendPct: number;
-  shopBuy?: number;
-  shopSell?: number;
+  source: string;
   colorHex: string;
   colorName: string;
-  mode: 'ah' | 'world';
+  mode: 'tooltip' | 'world';
   lore: string[];
   items: ShulkerSlotItem[];
-  verdict: 'scam_junk' | 'scam_empty' | 'safe' | 'normal';
+  verdict: 'scam_junk' | 'scam_empty' | 'scam_broken' | 'safe' | 'normal';
   verdictSummaryAr: string;
   verdictSummaryEn: string;
 }
@@ -46,43 +40,46 @@ const SIMULATED_SHULKERS: SimulatedShulker[] = [
   {
     id: 'fake-ultra',
     label: '1 الترا — عرض خاص',
-    seller: 'xKareem_PvP',
-    priceNum: 4_500_000,
-    price: '4,500,000',
-    baseMedian: 6_200_000,
-    baseSamples: 24,
-    baseDays: 6,
-    dailyTrendPct: -4,
+    source: 'صندوق / مزاد',
     colorHex: '#A855F7',
     colorName: 'أرجواني',
-    mode: 'ah',
-    lore: ['السعر: $4,500,000', 'البائع: xKareem_PvP', 'اضغط للشراء الفوري'],
+    mode: 'tooltip',
+    lore: ['اسم مضلّل شائع', 'مرّر الماوس للفحص قبل الفتح أو الشراء'],
     items: [{ slot: 0, item: 'paper', count: 1, customName: '1 الترا' }],
     verdict: 'scam_junk',
     verdictSummaryAr: 'تحذير احتيال! الشالكر يحتوي على خردة فقط: 1× ورقة',
     verdictSummaryEn: 'SCAM WARNING! Contains junk only: 1× Paper',
   },
   {
-    id: 'steal-gems',
-    label: '64× دايموند (أرخص من /shop)',
-    seller: 'NaderStore',
-    priceNum: 2_300_000,
-    price: '2,300,000',
-    baseMedian: 3_400_000,
-    baseSamples: 19,
-    baseDays: 5,
-    dailyTrendPct: -9,
-    shopBuy: 4_000_000,
-    shopSell: 2_800_000,
+    id: 'broken-kit',
+    label: 'كيت نذرايت فل مطوّر',
+    source: 'صندوق / مزاد',
+    colorHex: '#EF4444',
+    colorName: 'أحمر',
+    mode: 'tooltip',
+    lore: ['يبدو مغرياً من الخارج'],
+    items: [
+      { slot: 0, item: 'netherite_sword', count: 1, durabilityPct: 9, enchants: ['Sharpness V', 'Unbreaking III'] },
+      { slot: 1, item: 'netherite_chestplate', count: 1, durabilityPct: 14, enchants: ['Protection IV'] },
+      { slot: 2, item: 'elytra', count: 1, durabilityPct: 7, enchants: ['Mending'] },
+    ],
+    verdict: 'scam_broken',
+    verdictSummaryAr: 'تحذير متانة! يحتوي على 3 قطعة شبه مكسورة (≤20%)',
+    verdictSummaryEn: 'DURABILITY SCAM! Contains 3 nearly broken item(s) (≤20%)',
+  },
+  {
+    id: 'real-gems',
+    label: 'شالكر موارد دايموند',
+    source: 'الحقيبة',
     colorHex: '#3B82F6',
     colorName: 'أزرق',
-    mode: 'ah',
-    lore: ['السعر: $2,300,000', 'البائع: NaderStore'],
+    mode: 'tooltip',
+    lore: ['محتوى حقيقي ومُفحوص'],
     items: [
       { slot: 0, item: 'diamond', count: 64 },
       { slot: 1, item: 'diamond', count: 64 },
       { slot: 2, item: 'beacon', count: 2 },
-      { slot: 9, item: 'enchanted_book', count: 1 },
+      { slot: 9, item: 'enchanted_book', count: 1, enchants: ['Mending', 'Unbreaking III'] },
       { slot: 10, item: 'golden_apple', count: 32 },
     ],
     verdict: 'safe',
@@ -90,28 +87,20 @@ const SIMULATED_SHULKERS: SimulatedShulker[] = [
     verdictSummaryEn: 'Contents: 5/27 slots used',
   },
   {
-    id: 'overpriced-ultra',
-    label: 'كيت نذرايت أصلي (أغلى من /shop)',
-    seller: 'OmarCraft',
-    priceNum: 9_400_000,
-    price: '9,400,000',
-    baseMedian: 7_100_000,
-    baseSamples: 31,
-    baseDays: 8,
-    dailyTrendPct: 7,
-    shopBuy: 7_500_000,
-    shopSell: 4_200_000,
+    id: 'netherite-kit',
+    label: 'كيت نذرايت أصلي',
+    source: 'الحقيبة',
     colorHex: '#06B6D4',
     colorName: 'سماوي',
-    mode: 'ah',
-    lore: ['السعر: $9,400,000', 'البائع: OmarCraft', 'مفحوص ومضمون'],
+    mode: 'tooltip',
+    lore: ['طقم كامل سليم ومطوّر'],
     items: [
-      { slot: 0, item: 'netherite_helmet', count: 1 },
-      { slot: 1, item: 'netherite_chestplate', count: 1 },
-      { slot: 2, item: 'netherite_leggings', count: 1 },
-      { slot: 3, item: 'netherite_boots', count: 1 },
-      { slot: 4, item: 'netherite_sword', count: 1 },
-      { slot: 5, item: 'elytra', count: 1 },
+      { slot: 0, item: 'netherite_helmet', count: 1, durabilityPct: 95, enchants: ['Protection IV', 'Mending'] },
+      { slot: 1, item: 'netherite_chestplate', count: 1, durabilityPct: 92, enchants: ['Protection IV'] },
+      { slot: 2, item: 'netherite_leggings', count: 1, durabilityPct: 96 },
+      { slot: 3, item: 'netherite_boots', count: 1, durabilityPct: 89 },
+      { slot: 4, item: 'netherite_sword', count: 1, durabilityPct: 94, enchants: ['Sharpness V'] },
+      { slot: 5, item: 'elytra', count: 1, durabilityPct: 88, enchants: ['Mending'] },
       { slot: 9, item: 'totem', count: 1 },
       { slot: 10, item: 'totem', count: 1 },
       { slot: 11, item: 'golden_apple', count: 16 },
@@ -122,69 +111,38 @@ const SIMULATED_SHULKERS: SimulatedShulker[] = [
     verdictSummaryEn: 'Contents: 10/27 slots used',
   },
   {
-    id: 'fake-empty',
-    label: '1 الترا إيليترا نادر',
-    seller: 'ShadowSale',
-    priceNum: 6_000_000,
-    price: '6,000,000',
-    baseMedian: 6_200_000,
-    baseSamples: 14,
-    baseDays: 4,
-    dailyTrendPct: 2,
+    id: 'extra-diamonds',
+    label: 'مخزون دايموند احتياطي',
+    source: 'الحقيبة',
     colorHex: '#EAB308',
     colorName: 'أصفر',
-    mode: 'ah',
-    lore: ['السعر: $6,000,000', 'البائع: ShadowSale', 'جاهز للتسليم'],
-    items: [],
-    verdict: 'scam_empty',
-    verdictSummaryAr: 'تنبيه احتيال! الاسم مغري لكن الشالكر فارغ تماماً!',
-    verdictSummaryEn: 'WARNING! Label claims value but shulker is EMPTY!',
-  },
-  {
-    id: 'new-item',
-    label: 'كيت نذرايت فل مطوّر',
-    seller: 'FastTrade99',
-    priceNum: 2_800_000,
-    price: '2,800,000',
-    baseMedian: 2_900_000,
-    baseSamples: 2,
-    baseDays: 1,
-    dailyTrendPct: 0,
-    colorHex: '#EF4444',
-    colorName: 'أحمر',
-    mode: 'ah',
-    lore: ['السعر: $2,800,000', 'البائع: FastTrade99', 'آخر قطعة متوفرة'],
+    mode: 'tooltip',
+    lore: ['شالكر إضافي لتجميع الموارد'],
     items: [
-      { slot: 0, item: 'dirt', count: 1 },
-      { slot: 1, item: 'cobblestone', count: 2 },
-      { slot: 2, item: 'stick', count: 1 },
+      { slot: 0, item: 'diamond', count: 64 },
+      { slot: 1, item: 'diamond', count: 64 },
+      { slot: 2, item: 'diamond', count: 48 },
     ],
-    verdict: 'scam_junk',
-    verdictSummaryAr: 'تحذير احتيال! الشالكر يحتوي على خردة فقط: 1× تراب، 2× حصى، 1× عصا',
-    verdictSummaryEn: 'SCAM WARNING! Contains junk only: 1× Dirt, 2× Cobblestone, 1× Stick',
+    verdict: 'safe',
+    verdictSummaryAr: 'المحتوى الفعلي: 3/27 خانة مملوءة',
+    verdictSummaryEn: 'Contents: 3/27 slots used',
   },
   {
     id: 'world-pvp',
     label: 'شالكر القتال (باليد)',
-    seller: 'حقيبتك',
-    priceNum: 0,
-    price: '',
-    baseMedian: 0,
-    baseSamples: 0,
-    baseDays: 0,
-    dailyTrendPct: 0,
+    source: 'حقيبتك',
     colorHex: '#10B981',
     colorName: 'أخضر زمردي',
     mode: 'world',
     lore: ['موجود في الشريط السريع (Hotbar)'],
     items: [
-      { slot: 0, item: 'netherite_sword', count: 1 },
+      { slot: 0, item: 'netherite_sword', count: 1, durabilityPct: 90, enchants: ['Sharpness V'] },
       { slot: 1, item: 'totem', count: 1 },
       { slot: 2, item: 'totem', count: 1 },
       { slot: 3, item: 'golden_apple', count: 24 },
       { slot: 4, item: 'ender_pearl', count: 16 },
-      { slot: 9, item: 'elytra', count: 1 },
-      { slot: 10, item: 'enchanted_book', count: 1 },
+      { slot: 9, item: 'elytra', count: 1, durabilityPct: 84, enchants: ['Mending'] },
+      { slot: 10, item: 'enchanted_book', count: 1, enchants: ['Fortune III'] },
     ],
     verdict: 'normal',
     verdictSummaryAr: 'المحتوى الفعلي: 7/27 خانة مملوءة',
@@ -193,13 +151,7 @@ const SIMULATED_SHULKERS: SimulatedShulker[] = [
   {
     id: 'world-loot',
     label: 'شالكر الموارد',
-    seller: 'حقيبتك',
-    priceNum: 0,
-    price: '',
-    baseMedian: 0,
-    baseSamples: 0,
-    baseDays: 0,
-    dailyTrendPct: 0,
+    source: 'حقيبتك',
     colorHex: '#F97316',
     colorName: 'برتقالي',
     mode: 'world',
@@ -216,10 +168,50 @@ const SIMULATED_SHULKERS: SimulatedShulker[] = [
   },
 ];
 
-function formatCompactPrice(val: number): string {
-  if (val >= 1_000_000) return `$${(val / 1_000_000).toFixed(2)}M`;
-  if (val >= 1_000) return `$${(val / 1_000).toFixed(1)}K`;
-  return `$${Math.round(val)}`;
+function getTopItem(shulker: SimulatedShulker): McItemId | null {
+  if (shulker.items.length === 0) return null;
+  const counts = new Map<McItemId, number>();
+  for (const entry of shulker.items) {
+    counts.set(entry.item, (counts.get(entry.item) ?? 0) + entry.count);
+  }
+  let best: McItemId | null = null;
+  let bestVal = 0;
+  for (const [item, count] of counts.entries()) {
+    if (count > bestVal) {
+      bestVal = count;
+      best = item;
+    }
+  }
+  return best;
+}
+
+function getEnchantHighlights(shulker: SimulatedShulker): string[] {
+  const seen = new Set<string>();
+  for (const entry of shulker.items) {
+    if (!entry.enchants) continue;
+    for (const e of entry.enchants) {
+      seen.add(e);
+      if (seen.size >= 4) return Array.from(seen);
+    }
+  }
+  return Array.from(seen);
+}
+
+function getLowDurabilityCount(shulker: SimulatedShulker): number {
+  return shulker.items.filter((i) => i.durabilityPct !== undefined && i.durabilityPct <= 20).length;
+}
+
+function matchesFinder(shulker: SimulatedShulker, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  if (shulker.label.toLowerCase().includes(q)) return true;
+  return shulker.items.some((entry) => {
+    if (ITEM_LABELS_AR[entry.item].toLowerCase().includes(q)) return true;
+    if (entry.item.replace('_', ' ').toLowerCase().includes(q)) return true;
+    if (entry.customName?.toLowerCase().includes(q)) return true;
+    if (entry.enchants?.some((e) => e.toLowerCase().includes(q))) return true;
+    return false;
+  });
 }
 
 interface AuctionSimulatorProps {
@@ -227,9 +219,9 @@ interface AuctionSimulatorProps {
 }
 
 export const AuctionSimulator: React.FC<AuctionSimulatorProps> = ({ config }) => {
-  const [mode, setMode] = useState<'ah' | 'world'>('ah');
-  const [selectedId, setSelectedId] = useState<string>('steal-gems');
-  const [extraDays, setExtraDays] = useState<number>(0);
+  const [mode, setMode] = useState<'tooltip' | 'world'>('tooltip');
+  const [selectedId, setSelectedId] = useState<string>('broken-kit');
+  const [finderQuery, setFinderQuery] = useState<string>('');
 
   const visibleShulkers = useMemo(
     () => SIMULATED_SHULKERS.filter((item) => item.mode === mode),
@@ -240,7 +232,10 @@ export const AuctionSimulator: React.FC<AuctionSimulatorProps> = ({ config }) =>
     return visibleShulkers.find((s) => s.id === selectedId) ?? visibleShulkers[0];
   }, [visibleShulkers, selectedId]);
 
-  const isScam = activeShulker.verdict === 'scam_junk' || activeShulker.verdict === 'scam_empty';
+  const isScam =
+    activeShulker.verdict === 'scam_junk' ||
+    activeShulker.verdict === 'scam_empty' ||
+    activeShulker.verdict === 'scam_broken';
   const showDanger = isScam && config.enableScamAlerts;
 
   const slotMap = useMemo(() => {
@@ -251,70 +246,20 @@ export const AuctionSimulator: React.FC<AuctionSimulatorProps> = ({ config }) =>
     return map;
   }, [activeShulker]);
 
-  const totalSamples = activeShulker.baseSamples + extraDays * 6;
-  const totalDays = activeShulker.baseDays + extraDays;
-  const isLearning = totalSamples < config.minSamplesBeforeRating;
-  const diffPct =
-    activeShulker.baseMedian > 0
-      ? Math.round(((activeShulker.priceNum / activeShulker.baseMedian) - 1) * 100)
-      : 0;
+  const activeTopItem = useMemo(() => getTopItem(activeShulker), [activeShulker]);
+  const activeEnchants = useMemo(() => getEnchantHighlights(activeShulker), [activeShulker]);
+  const activeLowDur = useMemo(() => getLowDurabilityCount(activeShulker), [activeShulker]);
 
-  const rating = useMemo(() => {
-    if (activeShulker.mode !== 'ah' || !config.enablePriceRadar || isScam) return null;
-    if (activeShulker.shopSell && activeShulker.priceNum < activeShulker.shopSell) {
-      const profit = activeShulker.shopSell - activeShulker.priceNum;
-      return {
-        label: config.useArabicAlerts
-          ? `ربح مضمون من البيع للشوب! (+${formatCompactPrice(profit)})`
-          : `GUARANTEED SHOP PROFIT! (+${formatCompactPrice(profit)})`,
-        colorClass: 'text-emerald-300',
-        bgClass: 'bg-emerald-500/15 border-emerald-500/40',
-      };
+  const inventoryTotal = useMemo(() => {
+    if (!activeTopItem) return 0;
+    let total = 0;
+    for (const shulker of SIMULATED_SHULKERS) {
+      for (const entry of shulker.items) {
+        if (entry.item === activeTopItem) total += entry.count;
+      }
     }
-    if (activeShulker.shopBuy && activeShulker.priceNum > activeShulker.shopBuy) {
-      return {
-        label: config.useArabicAlerts
-          ? `أغلى من الشوب! اشترِ من /shop بـ ${formatCompactPrice(activeShulker.shopBuy)}`
-          : `WORSE THAN SHOP! Buy in /shop for ${formatCompactPrice(activeShulker.shopBuy)}`,
-        colorClass: 'text-red-300',
-        bgClass: 'bg-red-500/15 border-red-500/40',
-      };
-    }
-    if (isLearning) {
-      return {
-        label: config.useArabicAlerts
-          ? `جارٍ التعلّم (${totalSamples}/${config.minSamplesBeforeRating} عروض)`
-          : `Learning (${totalSamples}/${config.minSamplesBeforeRating} seen)`,
-        colorClass: 'text-cyan-300',
-        bgClass: 'bg-cyan-500/10 border-cyan-500/30',
-      };
-    }
-    if (diffPct <= -25) {
-      return {
-        label: config.useArabicAlerts
-          ? `صفقة لقطة! (${diffPct}% · متوسط ${formatCompactPrice(activeShulker.baseMedian)})`
-          : `STEAL DEAL! (${diffPct}% · avg ${formatCompactPrice(activeShulker.baseMedian)})`,
-        colorClass: 'text-emerald-300',
-        bgClass: 'bg-emerald-500/15 border-emerald-500/40',
-      };
-    }
-    if (diffPct >= 20) {
-      return {
-        label: config.useArabicAlerts
-          ? `أغلى من الطبيعي (+${diffPct}% · متوسط ${formatCompactPrice(activeShulker.baseMedian)})`
-          : `Overpriced (+${diffPct}% · avg ${formatCompactPrice(activeShulker.baseMedian)})`,
-        colorClass: 'text-amber-300',
-        bgClass: 'bg-amber-500/15 border-amber-500/40',
-      };
-    }
-    return {
-      label: config.useArabicAlerts
-        ? `سعر طبيعي (${diffPct >= 0 ? '+' : ''}${diffPct}% · متوسط ${formatCompactPrice(activeShulker.baseMedian)})`
-        : `Fair Price (${diffPct >= 0 ? '+' : ''}${diffPct}% · avg ${formatCompactPrice(activeShulker.baseMedian)})`,
-      colorClass: 'text-slate-200',
-      bgClass: 'bg-slate-500/15 border-slate-500/30',
-    };
-  }, [activeShulker, config, diffPct, isLearning, isScam, totalSamples]);
+    return total;
+  }, [activeTopItem]);
 
   const borderColor = showDanger
     ? '#EF4444'
@@ -326,122 +271,146 @@ export const AuctionSimulator: React.FC<AuctionSimulatorProps> = ({ config }) =>
     ? activeShulker.verdictSummaryAr
     : activeShulker.verdictSummaryEn;
 
+  const filtering = mode === 'tooltip' && config.enableShulkerFinder && finderQuery.trim().length > 0;
+
   return (
     <section id="simulator" className="scroll-mt-24">
       <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
         <div>
           <p className="text-xs font-medium text-amber-400 mb-1">تجربة تفاعلية مباشرة</p>
           <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-100">
-            كشف الشالكر + رادار تحليل الأسعار
+            معاينة الشالكر + البحث الضوئي وفاحص التطويرات
           </h2>
           <p className="text-sm text-slate-400 mt-2 max-w-2xl">
-            مرّر الماوس أو اضغط على أي عرض لمشاهدة المحتوى الحقيقي وتقييم السعر مقارنةً بوسيط السيرفر.
+            ابحث داخل الشالكرات (مثل <span className="font-mono text-slate-200">diamond</span> أو{' '}
+            <span className="font-mono text-slate-200">Mending</span> أو <span className="text-slate-200">توتم</span>) ولاحظ الأيقونات الذكية، فحص المتانة، وعدّاد الموارد الكلي.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {mode === 'ah' && (
-            <button
-              type="button"
-              onClick={() => setExtraDays((d) => d + 1)}
-              className="px-3 py-2 text-xs font-medium rounded-lg border border-[#283349] bg-[#121722] text-emerald-300 hover:bg-[#182235] transition-colors whitespace-nowrap flex items-center gap-1.5"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              محاكاة يوم تصفح جديد (+{extraDays} يوم)
-            </button>
-          )}
-
-          <div className="inline-flex items-center p-1 bg-[#121722] border border-[#232C3F] rounded-lg shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('ah');
-                setSelectedId('steal-gems');
-              }}
-              className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
-                mode === 'ah'
-                  ? 'bg-[#222B3D] text-slate-100'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Eye className="w-3.5 h-3.5" />
-              داخل المزاد (/ah)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('world');
-                setSelectedId('world-pvp');
-              }}
-              className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
-                mode === 'world'
-                  ? 'bg-[#222B3D] text-slate-100'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Hand className="w-3.5 h-3.5" />
-              خارج المزاد (باليد)
-            </button>
-          </div>
+        <div className="inline-flex items-center p-1 bg-[#121722] border border-[#232C3F] rounded-lg shrink-0 gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('tooltip');
+              setSelectedId('broken-kit');
+            }}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+              mode === 'tooltip'
+                ? 'bg-[#222B3D] text-slate-100'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            عند التمرير والبحث
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('world');
+              setSelectedId('world-pvp');
+            }}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+              mode === 'world'
+                ? 'bg-[#222B3D] text-slate-100'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Hand className="w-3.5 h-3.5" />
+            باليد (HUD)
+          </button>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Left column */}
         <div className="lg:col-span-7 bg-[#111622] border border-[#212A3B] rounded-xl p-5 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between pb-4 mb-4 border-b border-[#1E2636]">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#1E2636]">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
-                {mode === 'ah' ? (
+                {mode === 'tooltip' ? (
                   <>
                     <Package className="w-4 h-4 text-amber-400" />
-                    <span>قائمة المزاد — مسح سلبي أثناء التصفح</span>
+                    <span>الحقيبة / الصندوق — شارات ذكية وبحث فوري</span>
                   </>
                 ) : (
                   <>
                     <Hand className="w-4 h-4 text-emerald-400" />
-                    <span>الشريط السريع خارج المزاد (بدون فتح)</span>
+                    <span>الشريط السريع باليد (بدون وضع أو فتح)</span>
                   </>
                 )}
               </div>
-              <span className="text-xs text-slate-400 font-mono tabular-nums">
-                {mode === 'ah' ? 'MC 26.2 · /ah' : 'HUD · Main Hand'}
-              </span>
+
+              {mode === 'tooltip' && config.enableShulkerFinder && (
+                <div className="relative w-full sm:w-56">
+                  <Search className="w-3.5 h-3.5 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={finderQuery}
+                    onChange={(e) => setFinderQuery(e.target.value)}
+                    placeholder="ابحث داخل الشالكرات..."
+                    className="w-full bg-[#0B0E14] border border-[#242E42] rounded-md pr-9 pl-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="space-y-2.5">
               {visibleShulkers.map((shulker) => {
                 const selected = shulker.id === activeShulker.id;
-                const rowScam = shulker.verdict === 'scam_junk' || shulker.verdict === 'scam_empty';
-                const rowDiff =
-                  shulker.baseMedian > 0
-                    ? Math.round(((shulker.priceNum / shulker.baseMedian) - 1) * 100)
-                    : 0;
-                const rowSamples = shulker.baseSamples + extraDays * 6;
+                const rowScam =
+                  shulker.verdict === 'scam_junk' ||
+                  shulker.verdict === 'scam_empty' ||
+                  shulker.verdict === 'scam_broken';
+                const topItem = getTopItem(shulker);
+                const isMatch = filtering ? matchesFinder(shulker, finderQuery) : true;
+
                 return (
                   <button
                     key={shulker.id}
                     type="button"
                     onMouseEnter={() => setSelectedId(shulker.id)}
                     onClick={() => setSelectedId(shulker.id)}
-                    className={`w-full text-right p-3 rounded-lg border transition-colors flex items-center justify-between gap-4 ${
-                      selected
-                        ? rowScam && config.enableScamAlerts
-                          ? 'bg-[#261217] border-red-500/70'
-                          : 'bg-[#192233] border-amber-400/60'
-                        : 'bg-[#0E121B] border-[#1D2534] hover:border-[#32405A]'
+                    className={`w-full text-right p-3 rounded-lg border transition-all flex items-center justify-between gap-4 ${
+                      !isMatch
+                        ? 'opacity-30 bg-[#0B0E14] border-[#1A2130]'
+                        : filtering
+                          ? 'bg-[#1D1B10] border-amber-400 shadow-[0_0_0_1px_rgba(250,204,21,0.35)]'
+                          : selected
+                            ? rowScam && config.enableScamAlerts
+                              ? 'bg-[#261217] border-red-500/70'
+                              : 'bg-[#192233] border-amber-400/60'
+                            : 'bg-[#0E121B] border-[#1D2534] hover:border-[#32405A]'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-md mc-slot flex items-center justify-center shrink-0">
+                      <div className="relative w-11 h-11 rounded-md mc-slot flex items-center justify-center shrink-0">
                         <ShulkerIcon color={shulker.colorHex} size={30} />
+                        {config.enableSlotBadges && (
+                          rowScam && config.enableScamAlerts ? (
+                            <span className="absolute -top-1 -right-1 w-4 h-4 rounded-sm bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow">
+                              !
+                            </span>
+                          ) : (
+                            <>
+                              {topItem && (
+                                <span className="absolute bottom-0 left-0 bg-[#0B0E14]/90 rounded-[2px] p-0.5">
+                                  <ItemSprite id={topItem} size={12} />
+                                </span>
+                              )}
+                              {shulker.items.length > 0 && (
+                                <span className="absolute top-0 right-0.5 text-[9px] font-mono font-bold text-amber-300 drop-shadow-[0_1px_1px_#000] tabular-nums">
+                                  {shulker.items.length}
+                                </span>
+                              )}
+                            </>
+                          )
+                        )}
                       </div>
                       <div className="min-w-0">
                         <div className="font-semibold text-sm text-slate-100 truncate">
                           {shulker.label}
                         </div>
                         <div className="text-xs text-slate-400 mt-0.5 flex items-center gap-2">
-                          <span>{shulker.seller}</span>
+                          <span>{shulker.source}</span>
                           <span aria-hidden="true">·</span>
                           <span>لون {shulker.colorName}</span>
                           <span aria-hidden="true">·</span>
@@ -450,35 +419,16 @@ export const AuctionSimulator: React.FC<AuctionSimulatorProps> = ({ config }) =>
                       </div>
                     </div>
 
-                    <div className="flex flex-col items-end shrink-0 gap-1">
-                      {shulker.price && (
-                        <span className="text-xs font-mono tabular-nums text-amber-300 font-medium">
-                          ${shulker.price}
-                        </span>
-                      )}
+                    <div className="shrink-0">
                       {rowScam && config.enableScamAlerts ? (
                         <span className="text-xs text-red-400 font-medium flex items-center gap-1 whitespace-nowrap">
                           <AlertTriangle className="w-3.5 h-3.5" />
-                          احتيال
-                        </span>
-                      ) : shulker.mode === 'ah' && config.enablePriceRadar && rowSamples < config.minSamplesBeforeRating ? (
-                        <span className="text-xs text-cyan-300 whitespace-nowrap tabular-nums">
-                          جارٍ التعلّم ({rowSamples}/{config.minSamplesBeforeRating})
-                        </span>
-                      ) : shulker.mode === 'ah' && config.enablePriceRadar && rowDiff <= -25 ? (
-                        <span className="text-xs text-emerald-400 font-medium flex items-center gap-1 whitespace-nowrap">
-                          <TrendingDown className="w-3.5 h-3.5" />
-                          صفقة لقطة ({rowDiff}%)
-                        </span>
-                      ) : shulker.mode === 'ah' && config.enablePriceRadar && rowDiff >= 20 ? (
-                        <span className="text-xs text-amber-400 font-medium flex items-center gap-1 whitespace-nowrap">
-                          <TrendingUp className="w-3.5 h-3.5" />
-                          مرتفع (+{rowDiff}%)
+                          {shulker.verdict === 'scam_broken' ? 'شبه مكسور' : 'احتيال'}
                         </span>
                       ) : shulker.verdict === 'safe' ? (
                         <span className="text-xs text-emerald-400 font-medium flex items-center gap-1 whitespace-nowrap">
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          محتوى حقيقي
+                          سليم
                         </span>
                       ) : (
                         <span className="text-xs text-slate-400 whitespace-nowrap">معاينة فورية</span>
@@ -491,17 +441,16 @@ export const AuctionSimulator: React.FC<AuctionSimulatorProps> = ({ config }) =>
           </div>
 
           <p className="text-xs text-slate-500 mt-4 pt-3 border-t border-[#1E2636]">
-            {mode === 'ah'
-              ? 'العروض الخادعة لا تُسجَّل أبداً في قاعدة الأسعار حتى لا تفسد متوسط السيرفر، وكل سيرفر له ملف أسعار مستقل.'
+            {mode === 'tooltip'
+              ? 'الأيقونات الذكية فوق كل شالكر تظهر أهم غرض بداخله وعدد الخانات، بينما يبرز البحث الضوئي الشالكرات المطابقة باللون الذهبي.'
               : 'يعرض HeldShulkerHud لوحة المعاينة أسفل الشاشة بمجرد حمل الشالكر في يدك دون الحاجة لوضعه على الأرض.'}
           </p>
         </div>
 
-        {/* Right column: Authentic Tooltip + Price Radar */}
         <div className="lg:col-span-5 bg-[#0E121B] border border-[#212A3B] rounded-xl p-5 flex flex-col justify-center">
           <div className="text-xs text-slate-400 mb-3 flex items-center justify-between">
-            <span>{mode === 'ah' ? 'التولتيب الكامل داخل المزاد' : 'لوحة الـ HUD أثناء اللعب'}</span>
-            <span className="font-mono text-slate-500">9×3 · Radar</span>
+            <span>{mode === 'tooltip' ? 'التولتيب الكامل للشالكر' : 'لوحة الـ HUD أثناء اللعب'}</span>
+            <span className="font-mono text-slate-500">9×3 · v2.3</span>
           </div>
 
           {mode === 'world' && !config.enableHeldHudPreview ? (
@@ -538,38 +487,44 @@ export const AuctionSimulator: React.FC<AuctionSimulatorProps> = ({ config }) =>
               </div>
 
               {showDanger && (
-                <div className="my-2.5 px-2.5 py-1.5 rounded bg-red-500/15 border border-red-500/40 text-red-300 text-xs font-semibold flex items-center gap-2">
+                <div className="my-2 px-2.5 py-1.5 rounded bg-red-500/15 border border-red-500/40 text-red-300 text-xs font-semibold flex items-center gap-2">
                   <ShieldAlert className="w-4 h-4 shrink-0 text-red-400" />
                   <span>{summaryLine}</span>
                 </div>
               )}
 
-              {!showDanger && (activeShulker.items.length > 0 || config.showEmptyNotice) && (
-                <div className="my-2 text-xs text-cyan-300 font-medium">{summaryLine}</div>
-              )}
-
-              {/* Price Radar Analysis */}
-              {rating && (
-                <div className={`my-2 px-2.5 py-2 rounded border text-xs ${rating.bgClass}`}>
-                  <div className={`font-semibold ${rating.colorClass}`}>{rating.label}</div>
-                  {(activeShulker.shopBuy || activeShulker.shopSell) && (
-                    <div className="text-[11px] text-cyan-200/90 mt-1 tabular-nums">
-                      {config.useArabicAlerts
-                        ? `أسعار /shop المحفوظة: شراء ${activeShulker.shopBuy ? formatCompactPrice(activeShulker.shopBuy) : '—'} · بيع ${activeShulker.shopSell ? formatCompactPrice(activeShulker.shopSell) : '—'}`
-                        : `Saved /shop: Buy ${activeShulker.shopBuy ? formatCompactPrice(activeShulker.shopBuy) : '—'} · Sell ${activeShulker.shopSell ? formatCompactPrice(activeShulker.shopSell) : '—'}`}
-                    </div>
-                  )}
-                  {config.showDailyTrend && !isLearning && (
-                    <div className="text-[11px] text-slate-300/90 mt-1 tabular-nums">
-                      {config.useArabicAlerts
-                        ? `تم تعلّم ${totalSamples} عرض خلال ${totalDays} يوم · اتجاه اليوم: ${activeShulker.dailyTrendPct > 0 ? '↑' : '↓'} ${activeShulker.dailyTrendPct > 0 ? '+' : ''}${activeShulker.dailyTrendPct}%`
-                        : `Learned from ${totalSamples} listings over ${totalDays} day(s) · Daily trend: ${activeShulker.dailyTrendPct > 0 ? '↑' : '↓'} ${activeShulker.dailyTrendPct > 0 ? '+' : ''}${activeShulker.dailyTrendPct}%`}
-                    </div>
-                  )}
+              {config.enableGearInspector && activeLowDur > 0 && activeShulker.verdict !== 'scam_broken' && (
+                <div className="my-1.5 text-xs text-amber-300 font-medium">
+                  {config.useArabicAlerts
+                    ? `تنبيه: ${activeLowDur} قطعة متانتها منخفضة (≤20%)`
+                    : `Note: ${activeLowDur} item(s) have low durability (≤20%)`}
                 </div>
               )}
 
-              {/* 9x3 Grid */}
+              {config.enableGearInspector && activeEnchants.length > 0 && (
+                <div className="my-1.5 text-xs text-purple-300 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0 text-purple-400" />
+                  <span>
+                    {(config.useArabicAlerts ? 'التطويرات: ' : 'Enchants: ') + activeEnchants.join(' · ')}
+                  </span>
+                </div>
+              )}
+
+              {!showDanger && (activeShulker.items.length > 0 || config.showEmptyNotice) && (
+                <div className="my-1.5 text-xs text-cyan-300 font-medium">{summaryLine}</div>
+              )}
+
+              {config.enableItemCounter && activeTopItem && inventoryTotal > 0 && (
+                <div className="my-1.5 text-xs text-emerald-300 flex items-center gap-1.5 tabular-nums">
+                  <Layers className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                  <span>
+                    {config.useArabicAlerts
+                      ? `إجمالي في الحقيبة والشالكرات: ${inventoryTotal}× ${ITEM_LABELS_AR[activeTopItem]}`
+                      : `Total in inventory + shulkers: ${inventoryTotal}× ${activeTopItem}`}
+                  </span>
+                </div>
+              )}
+
               {config.enableTooltipGrid ? (
                 <div
                   className="mt-3 p-1.5 rounded bg-[#0A0B10]/90 border"
@@ -580,12 +535,15 @@ export const AuctionSimulator: React.FC<AuctionSimulatorProps> = ({ config }) =>
                   <div className="grid grid-cols-9 gap-1">
                     {Array.from({ length: 27 }).map((_, idx) => {
                       const entry = slotMap.get(idx);
+                      const lowDur = entry?.durabilityPct !== undefined && entry.durabilityPct <= 20;
                       return (
                         <div
                           key={idx}
                           title={
                             entry
-                              ? `${entry.count}× ${entry.customName ?? ITEM_LABELS_AR[entry.item]}`
+                              ? `${entry.count}× ${entry.customName ?? ITEM_LABELS_AR[entry.item]}${
+                                  entry.durabilityPct !== undefined ? ` (${entry.durabilityPct}%)` : ''
+                                }`
                               : 'خانة فارغة'
                           }
                           className="relative aspect-square rounded-[2px] mc-slot flex items-center justify-center"
@@ -596,6 +554,14 @@ export const AuctionSimulator: React.FC<AuctionSimulatorProps> = ({ config }) =>
                               {entry.count > 1 && (
                                 <span className="absolute bottom-0 right-0.5 text-[10px] leading-none font-mono font-bold text-white drop-shadow-[0_1px_1px_#000] tabular-nums">
                                   {entry.count}
+                                </span>
+                              )}
+                              {entry.durabilityPct !== undefined && (
+                                <span className="absolute bottom-0.5 left-0.5 right-0.5 h-[2px] bg-black/80 rounded-full overflow-hidden">
+                                  <span
+                                    className={`block h-full ${lowDur ? 'bg-red-500' : 'bg-emerald-400'}`}
+                                    style={{ width: `${entry.durabilityPct}%` }}
+                                  />
                                 </span>
                               )}
                             </>
@@ -612,6 +578,21 @@ export const AuctionSimulator: React.FC<AuctionSimulatorProps> = ({ config }) =>
               )}
             </div>
           )}
+
+          <div className="mt-4 px-3.5 py-2.5 rounded-lg border border-[#1E2636] bg-[#111622]/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-slate-400">مُصلِح الكتابة العربية (ArabicTextFixer):</span>
+            {config.enableArabicTextFix ? (
+              <div className="flex items-center gap-2">
+                <span dir="ltr" className="text-slate-500 line-through font-mono">
+                  ا ر ت ل ا 1
+                </span>
+                <span className="text-slate-500" aria-hidden="true">→</span>
+                <span className="text-emerald-300 font-semibold">1 الترا</span>
+              </div>
+            ) : (
+              <span className="text-amber-300/90">متوقف (قد تظهر العربية مقلوبة باللغة الإنجليزية)</span>
+            )}
+          </div>
         </div>
       </div>
     </section>

@@ -85,6 +85,7 @@ public final class HeldShulkerHud {
         if (titleStr.length() > 22) {
             titleStr = titleStr.substring(0, 21) + "…";
         }
+        titleStr = com.shulkerguard.util.ArabicTextFixer.fixIfNeeded(titleStr);
         int titleColor = result.isSuspicious() && config.enableScamAlerts ? 0xFFFCA5A5 : 0xFFF1F5F9;
         graphics.text(font, Component.literal(titleStr), x + PADDING, y + 4, titleColor, true);
 

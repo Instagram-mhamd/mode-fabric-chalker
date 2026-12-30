@@ -3,7 +3,7 @@
   "id": "shulkerguard",
   "version": "${version}",
   "name": "Shulker Guard",
-  "description": "Preview shulker box contents on hover in Auction House (AH) and inventories, with scam detection for misleading names like '1 Ultra' containing paper.",
+  "description": "Shulker box 9x3 preview, scam & broken-gear detection, enchantment inspector, Shulker Finder search, dynamic slot badges, inventory item counter, held-shulker HUD, and built-in Arabic RTL shaping fix.",
   "authors": [
     "Shulker Guard"
   ],

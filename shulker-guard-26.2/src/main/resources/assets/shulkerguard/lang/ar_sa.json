@@ -1,9 +1,4 @@
 {
-  "shulkerguard.scam.junk_only": "⚠ تحذير احتيال: يحتوي على خردة فقط (%s)!",
-  "shulkerguard.scam.empty": "⚠ تنبيه: هذا الشالكر فارغ تماماً!",
-  "shulkerguard.scam.low_count": "⚠ مشبوه: الاسم يوحي بقيمة عالية لكن بالداخل %s عنصر فقط (%s)",
-  "shulkerguard.info.filled": "المحتوى الفعلي: %s/27 خانة مملوءة",
-  "shulkerguard.info.empty": "شالكر فارغ (0/27)",
-  "shulkerguard.info.hidden": "السيرفر لم يُرسل بيانات محتوى هذا الشالكر",
-  "shulkerguard.hud.title": "محتوى الشالكر الممسوك"
+  "shulkerguard.scam.junk": "⚠ تحذير احتيال! الشالكر يحتوي على خردة فقط",
+  "shulkerguard.scam.empty": "⚠ تنبيه احتيال! الشالكر فارغ تماماً"
 }

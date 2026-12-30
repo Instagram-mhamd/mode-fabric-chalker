@@ -20,17 +20,37 @@ const CONFIG_TOGGLES: ConfigToggle[] = [
   {
     key: 'enableTooltipGrid',
     title: 'شبكة المعاينة 9×3 عند التمرير',
-    description: 'تعرض جميع الخانات الـ 27 بصرياً داخل تولتيب أي شالكر في المزاد أو الحقيبة.',
+    description: 'تعرض جميع الخانات الـ 27 بصرياً داخل تولتيب أي شالكر في الحقيبة أو الصناديق أو المزاد.',
   },
   {
     key: 'enableScamAlerts',
-    title: 'تنبيهات كشف الغش في المزاد',
+    title: 'تنبيهات كشف الغش للشالكر',
     description: 'تفحص اسم الشالكر وتُبرز تحذيراً أحمر إذا كان بداخله ورقة أو خردة أو كان فارغاً.',
   },
   {
     key: 'enableHeldHudPreview',
     title: 'معاينة الشالكر الممسوك باليد',
-    description: 'لوحة مصغّرة خارج المزاد تظهر تلقائياً عند حمل الشالكر دون الحاجة لوضعه أو فتحه.',
+    description: 'لوحة مصغّرة تظهر تلقائياً عند حمل الشالكر دون الحاجة لوضعه أو فتحه.',
+  },
+  {
+    key: 'enableShulkerFinder',
+    title: 'البحث الضوئي داخل الشالكرات',
+    description: 'شريط بحث أعلى الحقيبة والصناديق يبهّت الباقي ويضيء الشالكر المطابق بإطار ذهبي.',
+  },
+  {
+    key: 'enableGearInspector',
+    title: 'فاحص التطويرات وحالة المتانة',
+    description: 'يعرض التطويرات داخل الشالكر وينبّهك فوراً إذا احتوى أدوات أو دروع شبه مكسورة (≤20%).',
+  },
+  {
+    key: 'enableItemCounter',
+    title: 'حساب المجموع التلقائي للموارد',
+    description: 'يجمع تلقائياً كمية الغرض في حقيبتك + داخل جميع الشالكرات التي تحملها.',
+  },
+  {
+    key: 'enableSlotBadges',
+    title: 'أيقونة الشالكر الذكية على الـ Slot',
+    description: 'تظهر فوق الشالكر أيقونة مصغّرة لأهم غرض وعدد الخانات (أو علامة ! حمراء للغش).',
   },
   {
     key: 'tintBorderByShulkerColor',
@@ -48,24 +68,14 @@ const CONFIG_TOGGLES: ConfigToggle[] = [
     description: 'يمنع تكرار الأسماء النصية فوق شبكة الـ 9×3 لجعل التولتيب أقصر وأوضح.',
   },
   {
+    key: 'enableArabicTextFix',
+    title: 'مُصلِح الكتابة العربية (RTL وتوصيل الحروف)',
+    description: 'يصلح الحروف العربية المقطّعة والمقلوبة في التولتيب والـ HUD ورسائل السيرفر عند اللعب بالإنجليزية.',
+  },
+  {
     key: 'useArabicAlerts',
-    title: 'لغة التحذيرات: العربية',
-    description: 'عند الإيقاف تتحول رسائل التحذير والملخص داخل المود إلى الإنجليزية.',
-  },
-  {
-    key: 'enablePriceRadar',
-    title: 'رادار تحليل أسعار المزاد',
-    description: 'يقيّم كل عرض مقارنةً بوسيط السيرفر (صفقة لقطة / طبيعي / مرتفع).',
-  },
-  {
-    key: 'autoLearnPrices',
-    title: 'التعلّم التلقائي أثناء تصفح /ah',
-    description: 'يقرأ ويحفظ الأسعار بصمت في الخلفية كلما فتحت أو قلّبت صفحات المزاد.',
-  },
-  {
-    key: 'showDailyTrend',
-    title: 'عرض الاتجاه اليومي وعدد العروض',
-    description: 'يظهر عدد العروض التي تعلّم منها المود ونسبة تغيّر السعر عن الأمس.',
+    title: 'لغة التحذيرات والواجهة: العربية',
+    description: 'عند الإيقاف تتحول رسائل التحذير وتنبيهات المود وشريط البحث إلى الإنجليزية.',
   },
 ];
 
@@ -206,11 +216,11 @@ export default function App() {
             className="text-3xl md:text-5xl font-bold tracking-tight text-slate-50 leading-tight"
             style={{ textWrap: 'balance' }}
           >
-            اكشف محتوى الشالكر وحلّل أسعار المزاد كل يوم تلقائياً
+            اكشف محتوى الشالكر بوكس قبل فتحه أو شرائه
           </h1>
 
           <p className="text-base text-slate-400 mt-5 leading-7 max-w-2xl">
-            إصدار <span className="font-mono text-slate-200">1.2.0</span> لماينكرافت 26.2 يكشف محتوى الشالكر بوكس 9×3، يتعلّم الأسعار الرسمية من <span className="font-mono text-slate-200">/shop</span>، ويقارن عروض <span className="font-mono text-slate-200">/ah</span> مباشرةً بها ليكشف <strong className="text-slate-200">الربح المضمون من البيع للشوب</strong> أو العروض الأغلى من الشوب.
+            إصدار <span className="font-mono text-slate-200">2.3.0</span> لماينكرافت 26.2 يجمع معاينة 9×3 وكشف الغش والقطع المكسورة، البحث الضوئي داخل الشالكرات، فحص التطويرات، عدّاد الموارد، الأيقونات الذكية، ومُصلِح الكتابة العربية (RTL وتوصيل الحروف).
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
